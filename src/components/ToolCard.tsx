@@ -7,28 +7,28 @@ interface ToolCardProps {
   description: string;
   icon: LucideIcon;
   to: string;
-  iconBgColor: string;
-  iconColor: string;
+  color: string;
 }
 
-export const ToolCard = ({ title, description, icon: Icon, to, iconBgColor, iconColor }: ToolCardProps) => {
+export const ToolCard = ({ title, description, icon: Icon, to, color }: ToolCardProps) => {
   return (
     <Link to={to} className="group">
-      <Card className="h-full hover:shadow-lg transition-smooth cursor-pointer border border-border bg-background">
-        <CardHeader className="space-y-4">
+      <Card className="h-full hover:scale-105 cursor-pointer border-2 hover:border-primary/50">
+        <CardHeader>
           <div 
-            className="w-16 h-16 rounded-lg flex items-center justify-center transition-smooth group-hover:scale-110"
-            style={{ backgroundColor: iconBgColor }}
+            className="mb-4 w-12 h-12 rounded-lg flex items-center justify-center group-hover:scale-110 transition-smooth shadow-lg"
+            style={{ background: color }}
           >
-            <Icon className="h-8 w-8" style={{ color: iconColor }} strokeWidth={1.5} />
+            <Icon className="h-6 w-6 text-primary-foreground" />
           </div>
-          <div className="space-y-2">
-            <CardTitle className="text-xl font-semibold text-foreground">{title}</CardTitle>
-            <CardDescription className="text-sm text-muted-foreground leading-relaxed">
-              {description}
-            </CardDescription>
-          </div>
+          <CardTitle className="text-xl">{title}</CardTitle>
+          <CardDescription className="text-base">{description}</CardDescription>
         </CardHeader>
+        <CardContent>
+          <span className="text-primary text-sm font-medium group-hover:underline">
+            Select files →
+          </span>
+        </CardContent>
       </Card>
     </Link>
   );
