@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { Header } from "@/components/Header";
 import { FileUpload } from "@/components/FileUpload";
-import { Button } from "@/components/ui/button";
 import { ArrowLeft, AlertCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 
-const ConvertPDF = () => {
+const EditPDF = () => {
   const [file, setFile] = useState<File | null>(null);
 
   return (
@@ -22,10 +21,10 @@ const ConvertPDF = () => {
           <div className="max-w-3xl mx-auto">
             <div className="text-center mb-12">
               <h1 className="text-4xl md:text-5xl font-bold mb-4">
-                PDF to Images
+                Edit PDF
               </h1>
               <p className="text-xl text-muted-foreground">
-                Convert PDF pages to image files
+                Add text, shapes, and annotations to your PDF
               </p>
             </div>
 
@@ -40,7 +39,7 @@ const ConvertPDF = () => {
                 <AlertCircle className="h-4 w-4" />
                 <AlertTitle>Coming Soon!</AlertTitle>
                 <AlertDescription>
-                  PDF to image conversion requires additional rendering libraries. 
+                  PDF editing functionality requires a PDF editor interface. 
                   This feature is currently under development and will be available soon.
                 </AlertDescription>
               </Alert>
@@ -52,4 +51,4 @@ const ConvertPDF = () => {
   );
 };
 
-export default ConvertPDF;
+export default EditPDF;

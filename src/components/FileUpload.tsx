@@ -6,13 +6,15 @@ import { cn } from "@/lib/utils";
 interface FileUploadProps {
   onFilesSelected: (files: File[]) => void;
   acceptedFileTypes?: Record<string, string[]>;
+  accept?: string;
   multiple?: boolean;
   maxFiles?: number;
 }
 
 export const FileUpload = ({ 
   onFilesSelected, 
-  acceptedFileTypes = { 'application/pdf': ['.pdf'] },
+  acceptedFileTypes,
+  accept,
   multiple = true,
   maxFiles = 10
 }: FileUploadProps) => {
@@ -20,9 +22,12 @@ export const FileUpload = ({
     onFilesSelected(acceptedFiles);
   }, [onFilesSelected]);
 
+  // Convert accept string to acceptedFileTypes format if provided
+  const fileTypes = acceptedFileTypes || (accept ? { [accept]: accept.split(',') } : { 'application/pdf': ['.pdf'] });
+
   const { getRootProps, getInputProps, isDragActive, acceptedFiles } = useDropzone({
     onDrop,
-    accept: acceptedFileTypes,
+    accept: fileTypes,
     multiple,
     maxFiles
   });
