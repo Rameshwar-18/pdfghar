@@ -1,136 +1,206 @@
+import { useState } from "react";
 import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { ToolCard } from "@/components/ToolCard";
-import { Combine, Scissors, Shrink, FileImage, FileEdit, Lock, RotateCw, FileType } from "lucide-react";
+import { CategoryFilter } from "@/components/CategoryFilter";
+import { 
+  Combine, 
+  Scissors, 
+  Shrink, 
+  FileImage, 
+  FileEdit, 
+  Lock, 
+  RotateCw, 
+  FileType,
+  FileText,
+  Sheet,
+  Presentation,
+  Table,
+  Unlock,
+  FileSignature,
+  FileCheck
+} from "lucide-react";
 
 const Index = () => {
+  const [activeCategory, setActiveCategory] = useState("All");
+
+  const categories = [
+    "All",
+    "Workflows", 
+    "Organize PDF",
+    "Optimize PDF",
+    "Convert PDF",
+    "Edit PDF",
+    "PDF Security"
+  ];
+
   const tools = [
     {
       title: "Merge PDF",
-      description: "Combine multiple PDFs into one document",
+      description: "Combine PDFs in the order you want with the easiest PDF merger available.",
       icon: Combine,
       to: "/merge",
-      color: "linear-gradient(135deg, hsl(262 83% 58%), hsl(280 90% 70%))",
+      iconBgColor: "#FF6B6B",
+      iconColor: "#FFFFFF",
+      category: "Organize PDF"
     },
     {
       title: "Split PDF",
-      description: "Extract pages from your PDF",
+      description: "Separate one page or a whole set for easy conversion into independent PDF files.",
       icon: Scissors,
       to: "/split",
-      color: "linear-gradient(135deg, hsl(220 70% 60%), hsl(240 80% 70%))",
+      iconBgColor: "#FF6B6B",
+      iconColor: "#FFFFFF",
+      category: "Organize PDF"
     },
     {
       title: "Compress PDF",
-      description: "Reduce PDF file size",
+      description: "Reduce file size while optimizing for maximal PDF quality.",
       icon: Shrink,
       to: "/compress",
-      color: "linear-gradient(135deg, hsl(140 70% 50%), hsl(160 80% 60%))",
+      iconBgColor: "#95C93D",
+      iconColor: "#FFFFFF",
+      category: "Optimize PDF"
     },
     {
-      title: "PDF to Images",
-      description: "Convert PDF pages to image files",
+      title: "PDF to Word",
+      description: "Easily convert your PDF files into easy to edit DOC and DOCX documents.",
+      icon: FileText,
+      to: "/",
+      iconBgColor: "#4A90E2",
+      iconColor: "#FFFFFF",
+      category: "Convert PDF"
+    },
+    {
+      title: "PDF to PowerPoint",
+      description: "Turn your PDF files into easy to edit PPT and PPTX slideshows.",
+      icon: Presentation,
+      to: "/",
+      iconBgColor: "#FF8A3D",
+      iconColor: "#FFFFFF",
+      category: "Convert PDF"
+    },
+    {
+      title: "PDF to Excel",
+      description: "Pull data straight from PDFs into Excel spreadsheets.",
+      icon: Table,
+      to: "/",
+      iconBgColor: "#5CB85C",
+      iconColor: "#FFFFFF",
+      category: "Convert PDF"
+    },
+    {
+      title: "Word to PDF",
+      description: "Make DOC and DOCX files easy to read by converting them to PDF.",
+      icon: FileType,
+      to: "/",
+      iconBgColor: "#4A90E2",
+      iconColor: "#FFFFFF",
+      category: "Convert PDF"
+    },
+    {
+      title: "PowerPoint to PDF",
+      description: "Make PPT and PPTX slideshows easy to view by converting them to PDF.",
       icon: FileImage,
       to: "/convert",
-      color: "linear-gradient(135deg, hsl(30 90% 60%), hsl(50 90% 70%))",
+      iconBgColor: "#FF8A3D",
+      iconColor: "#FFFFFF",
+      category: "Convert PDF"
+    },
+    {
+      title: "Excel to PDF",
+      description: "Make EXCEL spreadsheets easy to read by converting them to PDF.",
+      icon: Sheet,
+      to: "/",
+      iconBgColor: "#5CB85C",
+      iconColor: "#FFFFFF",
+      category: "Convert PDF"
     },
     {
       title: "Edit PDF",
-      description: "Add text, shapes, and annotations",
+      description: "Add text, images, shapes or freehand annotations to a PDF document.",
       icon: FileEdit,
       to: "/",
-      color: "linear-gradient(135deg, hsl(340 80% 60%), hsl(360 80% 70%))",
-    },
-    {
-      title: "Protect PDF",
-      description: "Add password protection",
-      icon: Lock,
-      to: "/",
-      color: "linear-gradient(135deg, hsl(200 70% 50%), hsl(220 80% 60%))",
+      iconBgColor: "#9B59B6",
+      iconColor: "#FFFFFF",
+      category: "Edit PDF"
     },
     {
       title: "Rotate PDF",
-      description: "Rotate pages in your document",
+      description: "Rotate your PDFs the way you need them. You can even rotate multiple PDFs at once!",
       icon: RotateCw,
       to: "/",
-      color: "linear-gradient(135deg, hsl(280 70% 60%), hsl(300 80% 70%))",
+      iconBgColor: "#3498DB",
+      iconColor: "#FFFFFF",
+      category: "Organize PDF"
     },
     {
-      title: "Convert to PDF",
-      description: "Convert images and documents to PDF",
-      icon: FileType,
+      title: "Unlock PDF",
+      description: "Remove PDF password security, giving you the freedom to use your PDFs as you want.",
+      icon: Unlock,
       to: "/",
-      color: "linear-gradient(135deg, hsl(180 70% 50%), hsl(200 80% 60%))",
+      iconBgColor: "#E74C3C",
+      iconColor: "#FFFFFF",
+      category: "PDF Security"
+    },
+    {
+      title: "Protect PDF",
+      description: "Protect PDF files with a password. Encrypt PDF documents to prevent unauthorized access.",
+      icon: Lock,
+      to: "/",
+      iconBgColor: "#16A085",
+      iconColor: "#FFFFFF",
+      category: "PDF Security"
+    },
+    {
+      title: "Sign PDF",
+      description: "Sign yourself or request electronic signatures from others.",
+      icon: FileSignature,
+      to: "/",
+      iconBgColor: "#D35400",
+      iconColor: "#FFFFFF",
+      category: "Edit PDF"
+    },
+    {
+      title: "Watermark",
+      description: "Stamp an image or text over your PDF in seconds. Choose the typography, transparency and position.",
+      icon: FileCheck,
+      to: "/",
+      iconBgColor: "#8E44AD",
+      iconColor: "#FFFFFF",
+      category: "Edit PDF"
     },
   ];
 
+  const filteredTools = activeCategory === "All" 
+    ? tools 
+    : tools.filter(tool => tool.category === activeCategory);
+
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-background">
       <Header />
       <Hero />
       
-      <section id="tools" className="py-20 bg-background">
+      <section id="tools" className="py-12 bg-muted/20">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">
-              All PDF Tools
-            </h2>
-            <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              Professional PDF tools at your fingertips
-            </p>
-          </div>
+          <CategoryFilter 
+            categories={categories}
+            activeCategory={activeCategory}
+            onCategoryChange={setActiveCategory}
+          />
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
-            {tools.map((tool) => (
+            {filteredTools.map((tool) => (
               <ToolCard key={tool.title} {...tool} />
             ))}
           </div>
         </div>
       </section>
 
-      <section className="py-20 gradient-hero">
-        <div className="container mx-auto px-4 text-center">
-          <div className="max-w-3xl mx-auto">
-            <h2 className="text-3xl md:text-4xl font-bold mb-6">
-              Why Choose PDFTools?
-            </h2>
-            <div className="grid md:grid-cols-3 gap-8 mt-12">
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
-                  <Lock className="h-6 w-6 text-primary" />
-                </div>
-                <h3 className="font-semibold text-lg">Secure & Private</h3>
-                <p className="text-muted-foreground text-sm">
-                  All files are processed locally in your browser. Nothing is uploaded to our servers.
-                </p>
-              </div>
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
-                  <Shrink className="h-6 w-6 text-primary" />
-                </div>
-                <h3 className="font-semibold text-lg">Fast & Efficient</h3>
-                <p className="text-muted-foreground text-sm">
-                  Lightning-fast processing powered by modern web technologies.
-                </p>
-              </div>
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
-                  <FileEdit className="h-6 w-6 text-primary" />
-                </div>
-                <h3 className="font-semibold text-lg">Easy to Use</h3>
-                <p className="text-muted-foreground text-sm">
-                  Simple, intuitive interface. No technical knowledge required.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <footer className="border-t py-12 bg-card">
+      <footer className="border-t py-8 bg-background mt-auto">
         <div className="container mx-auto px-4">
-          <div className="text-center text-muted-foreground">
-            <p className="mb-2">© 2024 PDFTools. All rights reserved.</p>
-            <p className="text-sm">Free online PDF tools for everyone</p>
+          <div className="text-center text-muted-foreground text-sm">
+            <p>© 2024 iLovePDF. All rights reserved.</p>
           </div>
         </div>
       </footer>

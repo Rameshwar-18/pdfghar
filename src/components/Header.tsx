@@ -1,27 +1,42 @@
-import { FileText } from "lucide-react";
+import { Heart } from "lucide-react";
 import { Link } from "react-router-dom";
+import { Button } from "@/components/ui/button";
 
 export const Header = () => {
   return (
-    <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
+    <header className="border-b bg-background sticky top-0 z-50">
       <div className="container mx-auto px-4 py-4">
         <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 group">
-            <div className="p-2 rounded-lg gradient-primary shadow-glow group-hover:scale-110 transition-smooth">
-              <FileText className="h-6 w-6 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-              PDFTools
-            </span>
-          </Link>
-          <nav className="hidden md:flex items-center gap-6">
-            <Link to="/" className="text-muted-foreground hover:text-foreground transition-smooth">
-              All Tools
+          <div className="flex items-center gap-8">
+            <Link to="/" className="flex items-center gap-1 group">
+              <span className="text-2xl font-bold">I</span>
+              <Heart className="h-5 w-5 fill-destructive text-destructive" />
+              <span className="text-2xl font-bold">PDF</span>
             </Link>
-            <Link to="/" className="text-muted-foreground hover:text-foreground transition-smooth">
-              About
-            </Link>
-          </nav>
+            <nav className="hidden lg:flex items-center gap-6">
+              <Link to="/merge" className="text-sm font-medium hover:text-primary transition-smooth">
+                MERGE PDF
+              </Link>
+              <Link to="/split" className="text-sm font-medium hover:text-primary transition-smooth">
+                SPLIT PDF
+              </Link>
+              <Link to="/compress" className="text-sm font-medium hover:text-primary transition-smooth">
+                COMPRESS PDF
+              </Link>
+              <Link to="/" className="text-sm font-medium hover:text-primary transition-smooth">
+                CONVERT PDF
+              </Link>
+              <Link to="/" className="text-sm font-medium hover:text-primary transition-smooth">
+                ALL PDF TOOLS
+              </Link>
+            </nav>
+          </div>
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="sm">Login</Button>
+            <Button variant="default" size="sm" className="bg-destructive hover:bg-destructive/90">
+              Sign up
+            </Button>
+          </div>
         </div>
       </div>
     </header>
