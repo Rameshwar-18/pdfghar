@@ -1,38 +1,10 @@
 import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { ToolCard } from "@/components/ToolCard";
-import { Combine, Scissors, Shrink, FileImage, FileEdit, Lock, RotateCw, FileType, Image, FileText } from "lucide-react";
+import { FileImage, FileType, Image, FileText, Lock, Shrink, FileEdit } from "lucide-react";
 
 const Index = () => {
   const tools = [
-    {
-      title: "Merge PDF",
-      description: "Combine multiple PDFs into one document",
-      icon: Combine,
-      to: "/merge",
-      color: "linear-gradient(135deg, hsl(262 83% 58%), hsl(280 90% 70%))",
-    },
-    {
-      title: "Split PDF",
-      description: "Extract pages from your PDF",
-      icon: Scissors,
-      to: "/split",
-      color: "linear-gradient(135deg, hsl(220 70% 60%), hsl(240 80% 70%))",
-    },
-    {
-      title: "Compress PDF",
-      description: "Reduce PDF file size",
-      icon: Shrink,
-      to: "/compress",
-      color: "linear-gradient(135deg, hsl(140 70% 50%), hsl(160 80% 60%))",
-    },
-    {
-      title: "PDF to JPG",
-      description: "Convert PDF pages to JPG images",
-      icon: FileImage,
-      to: "/pdf-to-jpg",
-      color: "linear-gradient(135deg, hsl(30 90% 60%), hsl(50 90% 70%))",
-    },
     {
       title: "JPG to PDF",
       description: "Convert JPG images to PDF",
@@ -48,25 +20,11 @@ const Index = () => {
       color: "linear-gradient(135deg, hsl(210 70% 60%), hsl(230 80% 70%))",
     },
     {
-      title: "PDF to WORD",
-      description: "Convert PDF to Word document",
-      icon: FileText,
-      to: "/pdf-to-word",
-      color: "linear-gradient(135deg, hsl(215 70% 60%), hsl(235 80% 70%))",
-    },
-    {
       title: "POWERPOINT to PDF",
       description: "Convert PowerPoint to PDF",
       icon: FileType,
       to: "/ppt-to-pdf",
       color: "linear-gradient(135deg, hsl(10 80% 60%), hsl(30 85% 70%))",
-    },
-    {
-      title: "PDF to POWERPOINT",
-      description: "Convert PDF to PowerPoint",
-      icon: FileType,
-      to: "/pdf-to-ppt",
-      color: "linear-gradient(135deg, hsl(15 80% 60%), hsl(35 85% 70%))",
     },
     {
       title: "EXCEL to PDF",
@@ -76,13 +34,6 @@ const Index = () => {
       color: "linear-gradient(135deg, hsl(130 70% 50%), hsl(150 80% 60%))",
     },
     {
-      title: "PDF to EXCEL",
-      description: "Convert PDF to Excel spreadsheet",
-      icon: FileType,
-      to: "/pdf-to-excel",
-      color: "linear-gradient(135deg, hsl(135 70% 50%), hsl(155 80% 60%))",
-    },
-    {
       title: "HTML to PDF",
       description: "Convert HTML files to PDF",
       icon: FileType,
@@ -90,25 +41,39 @@ const Index = () => {
       color: "linear-gradient(135deg, hsl(25 90% 60%), hsl(45 90% 70%))",
     },
     {
-      title: "Edit PDF",
-      description: "Add text, shapes, and annotations",
-      icon: FileEdit,
-      to: "/edit",
-      color: "linear-gradient(135deg, hsl(340 80% 60%), hsl(360 80% 70%))",
+      title: "PDF to JPG",
+      description: "Convert PDF pages to JPG images",
+      icon: FileImage,
+      to: "/pdf-to-jpg",
+      color: "linear-gradient(135deg, hsl(30 90% 60%), hsl(50 90% 70%))",
     },
     {
-      title: "Protect PDF",
-      description: "Add password protection",
-      icon: Lock,
-      to: "/protect",
-      color: "linear-gradient(135deg, hsl(200 70% 50%), hsl(220 80% 60%))",
+      title: "PDF to WORD",
+      description: "Convert PDF to Word document",
+      icon: FileText,
+      to: "/pdf-to-word",
+      color: "linear-gradient(135deg, hsl(215 70% 60%), hsl(235 80% 70%))",
     },
     {
-      title: "Rotate PDF",
-      description: "Rotate pages in your document",
-      icon: RotateCw,
-      to: "/rotate",
-      color: "linear-gradient(135deg, hsl(280 70% 60%), hsl(300 80% 70%))",
+      title: "PDF to POWERPOINT",
+      description: "Convert PDF to PowerPoint",
+      icon: FileType,
+      to: "/pdf-to-ppt",
+      color: "linear-gradient(135deg, hsl(15 80% 60%), hsl(35 85% 70%))",
+    },
+    {
+      title: "PDF to EXCEL",
+      description: "Convert PDF to Excel spreadsheet",
+      icon: FileType,
+      to: "/pdf-to-excel",
+      color: "linear-gradient(135deg, hsl(135 70% 50%), hsl(155 80% 60%))",
+    },
+    {
+      title: "PDF to PDF/A",
+      description: "Convert PDF to PDF/A format",
+      icon: FileType,
+      to: "/pdf-to-pdfa",
+      color: "linear-gradient(135deg, hsl(220 70% 60%), hsl(240 80% 70%))",
     },
   ];
 
@@ -128,7 +93,7 @@ const Index = () => {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
             {tools.map((tool) => (
               <ToolCard key={tool.title} {...tool} />
             ))}
