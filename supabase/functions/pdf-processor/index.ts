@@ -104,11 +104,12 @@ serve(async (req) => {
 
     } catch (error) {
       // Update job as failed
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
       await supabaseClient
         .from('file_processing_jobs')
         .update({
           status: 'failed',
-          error_message: error.message,
+          error_message: errorMessage,
           updated_at: new Date().toISOString()
         })
         .eq('id', jobId)
@@ -117,8 +118,9 @@ serve(async (req) => {
     }
 
   } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred'
     return new Response(
-      JSON.stringify({ error: error.message }),
+      JSON.stringify({ error: errorMessage }),
       { 
         status: 500,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
