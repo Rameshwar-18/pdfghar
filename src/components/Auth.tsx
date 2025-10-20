@@ -25,8 +25,8 @@ export const Auth = ({ onAuthChange, user }: AuthProps) => {
     setIsLoading(true);
 
     try {
-      const { data } = await supabaseApiService.signIn(email, password);
-      onAuthChange(data.user);
+      const result = await supabaseApiService.signIn(email, password);
+      onAuthChange(result.user);
       toast({
         title: "Welcome back!",
         description: "You have been signed in successfully.",
@@ -47,8 +47,8 @@ export const Auth = ({ onAuthChange, user }: AuthProps) => {
     setIsLoading(true);
 
     try {
-      const { data } = await supabaseApiService.signUp(email, password, fullName);
-      onAuthChange(data.user);
+      const result = await supabaseApiService.signUp(email, password, fullName);
+      onAuthChange(result.user);
       toast({
         title: "Account created!",
         description: "Please check your email to confirm your account.",
