@@ -128,7 +128,7 @@ class SupabaseApiService {
     return {
       id: data.id,
       status: data.status,
-      outputFiles: data.output_files,
+      outputFiles: Array.isArray(data.output_files) ? data.output_files : [],
       errorMessage: data.error_message
     }
   }
