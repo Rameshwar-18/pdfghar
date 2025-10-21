@@ -1,12 +1,42 @@
 import { supabase, FileProcessingJob, FileUpload } from './supabase'
 
+export interface ConversionJob {
+  id: string;
+  job_type: string;
+  status: string;
+  input_files: any;
+  output_files: any;
+  parameters: any;
+  error_message?: string;
+  created_at: string;
+  updated_at: string;
+  processing_time_ms?: number;
+  file_size?: number;
+}
+
+export interface FileMetadata {
+  id: string;
+  file_name: string;
+  file_path: string;
+  file_size: number;
+  mime_type: string;
+  tool_used: string;
+  conversion_status: 'pending' | 'completed' | 'failed';
+  download_url?: string;
+  expires_at?: string;
+  created_at: string;
+}
+
 export class DatabaseService {
+  public supabase = supabase;
   // Create a new file processing job
   async createJob(
     jobType: string,
     inputFiles: Array<{ name: string; path: string; size: number; mimeType: string }>,
     parameters?: Record<string, any>
   ): Promise<string> {
+    console.log('Creating job:', { jobType, inputFiles, parameters });
+    
     const { data, error } = await supabase
       .from('file_processing_jobs')
       .insert({
@@ -19,9 +49,11 @@ export class DatabaseService {
       .single()
 
     if (error) {
+      console.error('Error creating job:', error);
       throw new Error(`Failed to create job: ${error.message}`)
     }
 
+    console.log('Job created successfully:', data.id);
     return data.id
   }
 
@@ -30,12 +62,14 @@ export class DatabaseService {
     jobId: string,
     status: string,
     outputFiles?: any,
-    errorMessage?: string
+    errorMessage?: string,
+    processingTimeMs?: number
   ): Promise<void> {
     const updateData: any = { status, updated_at: new Date().toISOString() }
     
     if (outputFiles) updateData.output_files = outputFiles
     if (errorMessage) updateData.error_message = errorMessage
+    if (processingTimeMs !== undefined) updateData.processing_time_ms = processingTimeMs
 
     const { error } = await supabase
       .from('file_processing_jobs')
@@ -44,6 +78,89 @@ export class DatabaseService {
 
     if (error) {
       throw new Error(`Failed to update job: ${error.message}`)
+    }
+  }
+
+  // Update job with processing time calculation
+  async updateJobWithProcessingTime(
+    jobId: string,
+    status: string,
+    outputFiles?: any,
+    errorMessage?: string
+  ): Promise<void> {
+    try {
+      // Get the job to calculate processing time
+      const { data: jobData, error: fetchError } = await supabase
+        .from('file_processing_jobs')
+        .select('created_at')
+        .eq('id', jobId)
+        .single()
+
+      if (fetchError) {
+        throw new Error(`Failed to fetch job: ${fetchError.message}`)
+      }
+
+      // Calculate processing time
+      const createdAt = new Date(jobData.created_at)
+      const now = new Date()
+      const processingTimeMs = now.getTime() - createdAt.getTime()
+
+      // Update job with processing time
+      await this.updateJobStatus(jobId, status, outputFiles, errorMessage, processingTimeMs)
+    } catch (error) {
+      console.error('Error updating job with processing time:', error)
+      // Fallback to regular update without processing time
+      await this.updateJobStatus(jobId, status, outputFiles, errorMessage)
+    }
+  }
+
+  // Calculate and update processing time for existing jobs
+  async updateProcessingTimeForJobs(): Promise<number> {
+    try {
+      // Get all jobs without processing time
+      const { data: jobsWithoutTime, error: fetchError } = await supabase
+        .from('file_processing_jobs')
+        .select('id, created_at, updated_at, status')
+        .is('processing_time_ms', null)
+
+      if (fetchError) {
+        throw new Error(`Failed to fetch jobs: ${fetchError.message}`)
+      }
+
+      if (!jobsWithoutTime || jobsWithoutTime.length === 0) {
+        return 0
+      }
+
+      let updatedCount = 0
+
+      for (const job of jobsWithoutTime) {
+        try {
+          // Calculate processing time based on when job was completed
+          const createdAt = new Date(job.created_at)
+          const completedAt = job.status === 'completed' || job.status === 'failed' 
+            ? new Date(job.updated_at) 
+            : new Date()
+          
+          const processingTimeMs = completedAt.getTime() - createdAt.getTime()
+
+          // Update the job with processing time
+          const { error: updateError } = await supabase
+            .from('file_processing_jobs')
+            .update({ processing_time_ms: processingTimeMs })
+            .eq('id', job.id)
+
+          if (!updateError) {
+            updatedCount++
+          }
+        } catch (error) {
+          console.error(`Error updating processing time for job ${job.id}:`, error)
+        }
+      }
+
+      return updatedCount
+    } catch (error) {
+      console.error('Error updating processing time for jobs:', error)
+      return 0
     }
   }
 
@@ -116,6 +233,321 @@ export class DatabaseService {
     }
 
     return data.id
+  }
+
+  // Get all jobs with pagination
+  async getJobs(limit: number = 50, offset: number = 0): Promise<ConversionJob[]> {
+    try {
+      console.log('Fetching jobs from database...');
+      const { data, error } = await supabase
+        .from('file_processing_jobs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .range(offset, offset + limit - 1);
+
+      if (error) {
+        console.error('Database error:', error);
+        throw new Error(`Failed to fetch jobs: ${error.message}`);
+      }
+
+      console.log('Jobs fetched:', data?.length || 0);
+      return data || [];
+    } catch (error) {
+      console.error('Error fetching jobs:', error);
+      throw error;
+    }
+  }
+
+  // Get job statistics
+  async getJobStats(): Promise<{
+    total: number;
+    pending: number;
+    completed: number;
+    failed: number;
+  }> {
+    try {
+      const { data, error } = await supabase
+        .from('file_processing_jobs')
+        .select('status');
+
+      if (error) {
+        throw new Error(`Failed to fetch job stats: ${error.message}`);
+      }
+
+      const stats = {
+        total: data.length,
+        pending: data.filter(job => job.status === 'pending').length,
+        completed: data.filter(job => job.status === 'completed').length,
+        failed: data.filter(job => job.status === 'failed').length,
+      };
+
+      return stats;
+    } catch (error) {
+      console.error('Error fetching job stats:', error);
+      throw error;
+    }
+  }
+
+  // Get file metadata
+  async getFileMetadata(fileId: string): Promise<FileMetadata | null> {
+    try {
+      const { data, error } = await supabase
+        .from('file_uploads')
+        .select('*')
+        .eq('id', fileId)
+        .single();
+
+      if (error) {
+        console.error('Error fetching file metadata:', error);
+        return null;
+      }
+
+      return data;
+    } catch (error) {
+      console.error('Failed to get file metadata:', error);
+      return null;
+    }
+  }
+
+  // Get recent files
+  async getRecentFiles(limit: number = 20): Promise<FileMetadata[]> {
+    try {
+      const { data, error } = await supabase
+        .from('file_uploads')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+
+      if (error) {
+        throw new Error(`Failed to fetch recent files: ${error.message}`);
+      }
+
+      return data || [];
+    } catch (error) {
+      console.error('Error fetching recent files:', error);
+      throw error;
+    }
+  }
+
+  // Update file metadata
+  async updateFileMetadata(
+    fileId: string,
+    updates: Partial<FileMetadata>
+  ): Promise<void> {
+    try {
+      const { error } = await supabase
+        .from('file_uploads')
+        .update(updates)
+        .eq('id', fileId);
+
+      if (error) {
+        throw new Error(`Failed to update file metadata: ${error.message}`);
+      }
+    } catch (error) {
+      console.error('Error updating file metadata:', error);
+      throw error;
+    }
+  }
+
+  // Delete file and its metadata
+  async deleteFile(fileId: string): Promise<void> {
+    try {
+      // Get file metadata first
+      const fileData = await this.getFileMetadata(fileId);
+      if (!fileData) {
+        throw new Error('File not found');
+      }
+
+      // Delete from storage
+      const { error: storageError } = await supabase.storage
+        .from('pdf-files')
+        .remove([fileData.file_path]);
+
+      if (storageError) {
+        console.error('Error deleting file from storage:', storageError);
+      }
+
+      // Delete from database
+      const { error: dbError } = await supabase
+        .from('file_uploads')
+        .delete()
+        .eq('id', fileId);
+
+      if (dbError) {
+        throw new Error(`Failed to delete file metadata: ${dbError.message}`);
+      }
+    } catch (error) {
+      console.error('Error deleting file:', error);
+      throw error;
+    }
+  }
+
+
+  // Clean up old files (maintenance) - Enhanced for free plan limits
+  async cleanupOldFiles(daysOld: number = 1): Promise<number> {
+    try {
+      const cutoffDate = new Date();
+      cutoffDate.setDate(cutoffDate.getDate() - daysOld);
+
+      // Get old files
+      const { data: oldFiles, error: fetchError } = await supabase
+        .from('file_uploads')
+        .select('file_path')
+        .lt('created_at', cutoffDate.toISOString());
+
+      if (fetchError) {
+        console.error('Error fetching old files:', fetchError);
+        return 0;
+      }
+
+      if (!oldFiles || oldFiles.length === 0) {
+        return 0;
+      }
+
+      // Delete from storage
+      const filePaths = oldFiles.map(file => file.file_path);
+      const { error: deleteError } = await supabase.storage
+        .from('pdf-files')
+        .remove(filePaths);
+
+      if (deleteError) {
+        console.error('Error deleting old files from storage:', deleteError);
+        return 0;
+      }
+
+      // Delete from database
+      const { error: dbError } = await supabase
+        .from('file_uploads')
+        .delete()
+        .lt('created_at', cutoffDate.toISOString());
+
+      if (dbError) {
+        console.error('Error deleting old file records:', dbError);
+        return 0;
+      }
+
+      return oldFiles.length;
+    } catch (error) {
+      console.error('Failed to cleanup old files:', error);
+      return 0;
+    }
+  }
+
+  // Aggressive cleanup for free plan - remove files older than 1 hour
+  async aggressiveCleanup(): Promise<number> {
+    try {
+      const cutoffDate = new Date();
+      cutoffDate.setHours(cutoffDate.getHours() - 1); // 1 hour ago
+
+      // Get files older than 1 hour
+      const { data: oldFiles, error: fetchError } = await supabase
+        .from('file_uploads')
+        .select('file_path')
+        .lt('created_at', cutoffDate.toISOString());
+
+      if (fetchError) {
+        console.error('Error fetching old files:', fetchError);
+        return 0;
+      }
+
+      if (!oldFiles || oldFiles.length === 0) {
+        return 0;
+      }
+
+      // Delete from storage
+      const filePaths = oldFiles.map(file => file.file_path);
+      const { error: deleteError } = await supabase.storage
+        .from('pdf-files')
+        .remove(filePaths);
+
+      if (deleteError) {
+        console.error('Error deleting old files from storage:', deleteError);
+        return 0;
+      }
+
+      // Delete from database
+      const { error: dbError } = await supabase
+        .from('file_uploads')
+        .delete()
+        .lt('created_at', cutoffDate.toISOString());
+
+      if (dbError) {
+        console.error('Error deleting old file records:', dbError);
+        return 0;
+      }
+
+      return oldFiles.length;
+    } catch (error) {
+      console.error('Failed to aggressive cleanup:', error);
+      return 0;
+    }
+  }
+
+  // Check storage usage and cleanup if needed
+  async checkStorageAndCleanup(): Promise<{
+    shouldCleanup: boolean;
+    currentUsage: number;
+    filesDeleted: number;
+  }> {
+    try {
+      const stats = await this.getStorageStats();
+      const maxStorage = 1 * 1024 * 1024 * 1024; // 1GB limit for free plan
+      const usagePercentage = (stats.totalSize / maxStorage) * 100;
+      
+      let filesDeleted = 0;
+      
+      // If usage is over 80%, do aggressive cleanup
+      if (usagePercentage > 80) {
+        filesDeleted = await this.aggressiveCleanup();
+      }
+      // If usage is over 60%, do regular cleanup
+      else if (usagePercentage > 60) {
+        filesDeleted = await this.cleanupOldFiles(1); // 1 day
+      }
+
+      return {
+        shouldCleanup: usagePercentage > 60,
+        currentUsage: usagePercentage,
+        filesDeleted
+      };
+    } catch (error) {
+      console.error('Error checking storage:', error);
+      return {
+        shouldCleanup: false,
+        currentUsage: 0,
+        filesDeleted: 0
+      };
+    }
+  }
+
+  // Get storage usage statistics
+  async getStorageStats(): Promise<{
+    totalFiles: number;
+    totalSize: number;
+    averageFileSize: number;
+  }> {
+    try {
+      const { data, error } = await supabase
+        .from('file_uploads')
+        .select('file_size');
+
+      if (error) {
+        throw new Error(`Failed to fetch storage stats: ${error.message}`);
+      }
+
+      const totalFiles = data.length;
+      const totalSize = data.reduce((sum, file) => sum + (file.file_size || 0), 0);
+      const averageFileSize = totalFiles > 0 ? totalSize / totalFiles : 0;
+
+      return {
+        totalFiles,
+        totalSize,
+        averageFileSize: Math.round(averageFileSize)
+      };
+    } catch (error) {
+      console.error('Error fetching storage stats:', error);
+      throw error;
+    }
   }
 }
 

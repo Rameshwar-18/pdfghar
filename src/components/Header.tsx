@@ -30,6 +30,13 @@ export const Header = () => {
   };
 
   const scrollToTools = () => {
+    // If we're not on the home page, navigate to home first
+    if (window.location.pathname !== '/') {
+      window.location.href = '/#tools';
+      return;
+    }
+    
+    // If we're on the home page, scroll to tools section
     const toolsSection = document.getElementById('tools');
     if (toolsSection) {
       toolsSection.scrollIntoView({ behavior: 'smooth' });
@@ -56,8 +63,11 @@ export const Header = () => {
               >
                 Convert PDF
               </button>
-              <Link to="/" className="text-muted-foreground hover:text-foreground transition-smooth">
+              <Link to="/about" className="text-muted-foreground hover:text-foreground transition-smooth">
                 About
+              </Link>
+              <Link to="/admin" className="text-muted-foreground hover:text-foreground transition-smooth">
+                Admin
               </Link>
             </nav>
             

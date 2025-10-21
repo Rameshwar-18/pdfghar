@@ -22,16 +22,13 @@ export const Hero = () => {
             Free online PDF tools to merge, split, compress, convert, and edit your documents with ease.
           </p>
           
-          <div className="flex flex-col sm:flex-row gap-4 justify-center items-center pt-4">
+          <div className="flex justify-center items-center pt-4">
             <Button 
               size="xl" 
               variant="gradient"
               onClick={() => document.getElementById('tools')?.scrollIntoView({ behavior: 'smooth' })}
             >
               Get Started <ArrowRight className="ml-2 h-5 w-5" />
-            </Button>
-            <Button size="xl" variant="outline">
-              Learn More
             </Button>
           </div>
           

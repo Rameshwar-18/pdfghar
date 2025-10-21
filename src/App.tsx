@@ -14,6 +14,14 @@ import ExcelToPDF from "./pages/ExcelToPDF";
 import PDFToExcel from "./pages/PDFToExcel";
 import HTMLToPDF from "./pages/HTMLToPDF";
 import PDFToPDFA from "./pages/PDFToPDFA";
+import WatermarkPDF from "./pages/WatermarkPDF";
+import UnlockPDF from "./pages/UnlockPDF";
+import SplitPDF from "./pages/SplitPDF";
+import RotatePDF from "./pages/RotatePDF";
+import MergePDF from "./pages/MergePDF";
+import CompressPDF from "./pages/CompressPDF";
+import About from "./pages/About";
+import Admin from "./pages/Admin";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -37,6 +45,14 @@ const App = () => {
             <Route path="/pdf-to-excel" element={<PDFToExcel />} />
             <Route path="/html-to-pdf" element={<HTMLToPDF />} />
             <Route path="/pdf-to-pdfa" element={<PDFToPDFA />} />
+            <Route path="/watermark-pdf" element={<WatermarkPDF />} />
+            <Route path="/unlock-pdf" element={<UnlockPDF />} />
+            <Route path="/split-pdf" element={<SplitPDF />} />
+            <Route path="/rotate-pdf" element={<RotatePDF />} />
+            <Route path="/merge-pdf" element={<MergePDF />} />
+            <Route path="/compress-pdf" element={<CompressPDF />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/admin" element={<Admin />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>

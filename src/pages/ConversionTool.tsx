@@ -49,10 +49,11 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
     }
 
     setIsProcessing(true);
+    let jobId: string | undefined;
     try {
       if (inputFormat.includes('pdf') && outputFormat === 'DOCX') {
         // Create job in database
-        const jobId = await databaseService.createJob(
+        jobId = await databaseService.createJob(
           'pdf_to_docx',
           [{
             name: files[0].name,
@@ -73,6 +74,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
           files[0].type
         );
 
+
         // Use ConvertAPI for real conversion
         const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
         const convertApi = window.ConvertApi.auth({secret: apiSecret});
@@ -82,8 +84,8 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
         const result = await convertApi.convert('pdf', 'docx', params);
         
         if (result.files && result.files.length > 0) {
-          // Update job status
-          await databaseService.updateJobStatus(jobId, 'completed', result.files);
+          // Update job status with processing time
+          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
           
           const url = result.files[0].Url;
           const a = document.createElement('a');
@@ -98,10 +100,32 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
             description: `Converted PDF to Word document (DOCX)`,
           });
         } else {
-          await databaseService.updateJobStatus(jobId, 'failed', null, 'No files returned from API');
+          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
           throw new Error("Conversion failed: No files returned from the API.");
         }
       } else if (inputFormat.includes('pdf') && outputFormat === 'PPT') {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'pdf_to_pptx',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
         // Use ConvertAPI for PDF to PowerPoint conversion
         const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
         const convertApi = window.ConvertApi.auth({secret: apiSecret});
@@ -111,6 +135,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
         const result = await convertApi.convert('pdf', 'pptx', params);
 
         if (result.files && result.files.length > 0) {
+          // Update job status with processing time
+          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
+          
           const url = result.files[0].Url;
           const a = document.createElement('a');
           a.href = url;
@@ -124,9 +151,32 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
             description: `Converted PDF to PowerPoint (PPTX)`,
           });
         } else {
+          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
           throw new Error("Conversion failed: No files returned from the API.");
         }
       } else if (inputFormat.includes('pdf') && outputFormat === 'Excel') {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'pdf_to_xlsx',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
         // Use ConvertAPI for PDF to Excel conversion
         const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
         const convertApi = window.ConvertApi.auth({secret: apiSecret});
@@ -136,6 +186,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
         const result = await convertApi.convert('pdf', 'xlsx', params);
 
         if (result.files && result.files.length > 0) {
+          // Update job status with processing time
+          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
+          
           const url = result.files[0].Url;
           const a = document.createElement('a');
           a.href = url;
@@ -149,9 +202,32 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
             description: `Converted PDF to Excel (XLSX)`,
           });
         } else {
+          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
           throw new Error("Conversion failed: No files returned from the API.");
         }
       } else if (inputFormat.includes('docx') && outputFormat === 'PDF') {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'docx_to_pdf',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
         // Use ConvertAPI for Word to PDF conversion
         const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
         const convertApi = window.ConvertApi.auth({secret: apiSecret});
@@ -161,6 +237,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
         const result = await convertApi.convert('docx', 'pdf', params);
 
         if (result.files && result.files.length > 0) {
+          // Update job status with processing time
+          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
+          
           const url = result.files[0].Url;
           const a = document.createElement('a');
           a.href = url;
@@ -174,9 +253,32 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
             description: `Converted Word document to PDF`,
           });
         } else {
+          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
           throw new Error("Conversion failed: No files returned from the API.");
         }
       } else if (inputFormat.includes('pptx') && outputFormat === 'PDF') {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'pptx_to_pdf',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
         // Use ConvertAPI for PowerPoint to PDF conversion
         const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
         const convertApi = window.ConvertApi.auth({secret: apiSecret});
@@ -186,6 +288,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
         const result = await convertApi.convert('pptx', 'pdf', params);
 
         if (result.files && result.files.length > 0) {
+          // Update job status with processing time
+          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
+          
           const url = result.files[0].Url;
           const a = document.createElement('a');
           a.href = url;
@@ -199,9 +304,32 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
             description: `Converted PowerPoint to PDF`,
           });
         } else {
+          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
           throw new Error("Conversion failed: No files returned from the API.");
         }
       } else if (inputFormat.includes('xlsx') && outputFormat === 'PDF') {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'xlsx_to_pdf',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
         // Use ConvertAPI for Excel to PDF conversion
         const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
         const convertApi = window.ConvertApi.auth({secret: apiSecret});
@@ -211,6 +339,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
         const result = await convertApi.convert('xlsx', 'pdf', params);
 
         if (result.files && result.files.length > 0) {
+          // Update job status with processing time
+          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
+          
           const url = result.files[0].Url;
           const a = document.createElement('a');
           a.href = url;
@@ -224,9 +355,32 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
             description: `Converted Excel to PDF`,
           });
         } else {
+          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
           throw new Error("Conversion failed: No files returned from the API.");
         }
       } else if (inputFormat.includes('html') && outputFormat === 'PDF') {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'html_to_pdf',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
         const element = files[0];
         const opt = {
           margin:       1,
@@ -237,20 +391,87 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
         };
         html2pdf().from(element).set(opt).save();
 
+        // Update job status with processing time
+        await databaseService.updateJobWithProcessingTime(jobId, 'completed', [{
+          name: 'converted.pdf',
+          path: 'html2pdf_output',
+          size: 0
+        }]);
+
         toast({
           title: "Success!",
           description: `Converted file to PDF`,
         });
       } else if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'jpg_to_pdf',
+          files.map(file => ({
+            name: file.name,
+            path: '',
+            size: file.size,
+            mimeType: file.type
+          }))
+        );
+
+        // Upload files to Supabase Storage
+        for (const file of files) {
+          const filePath = await databaseService.uploadFile(file, jobId);
+          await databaseService.recordFileUpload(
+            file.name,
+            filePath,
+            file.size,
+            file.type
+          );
+        }
+
         const pdfBlob = await convertJPGToPDF(files);
         downloadFile(pdfBlob, 'converted.pdf');
+
+        // Update job status with processing time
+        await databaseService.updateJobWithProcessingTime(jobId, 'completed', [{
+          name: 'converted.pdf',
+          path: 'jpg_to_pdf_output',
+          size: pdfBlob.size
+        }]);
+
         toast({
           title: "Success!",
           description: `Converted ${files.length} image(s) to PDF`,
         });
       } else if (inputFormat.includes('pdf') && outputFormat === 'JPG') {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'pdf_to_jpg',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
         const imageBlobs = await convertPDFToJPG(files[0]);
         await downloadMultipleFiles(imageBlobs, 'converted');
+
+        // Update job status with processing time
+        await databaseService.updateJobWithProcessingTime(jobId, 'completed', imageBlobs.map((blob, index) => ({
+          name: `converted_${index + 1}.jpg`,
+          path: `pdf_to_jpg_output_${index + 1}`,
+          size: blob.size
+        })));
+
         toast({
           title: "Success!",
           description: `Converted ${imageBlobs.length} page(s) to JPG`,
@@ -264,6 +485,16 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
       }
     } catch (error) {
       console.error('Conversion error:', error);
+      
+      // If we have a jobId, mark it as failed
+      if (typeof jobId !== 'undefined') {
+        try {
+          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, error?.message || 'Conversion failed');
+        } catch (dbError) {
+          console.error('Error updating job status:', dbError);
+        }
+      }
+      
       toast({
         title: "Conversion failed",
         description: error?.message || "An error occurred during conversion. Please try again.",

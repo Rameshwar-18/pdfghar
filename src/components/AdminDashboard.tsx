@@ -1,0 +1,2017 @@
+import { useState, useEffect } from 'react';
+import { 
+  Database, 
+  HardDrive, 
+  Clock, 
+  CheckCircle, 
+  XCircle, 
+  AlertCircle,
+  Trash2,
+  RefreshCw,
+  FileText,
+  BarChart3,
+  Settings,
+  Download,
+  Upload,
+  Activity,
+  TrendingUp,
+  Users,
+  Shield,
+  Zap,
+  Filter,
+  Search,
+  Calendar,
+  Eye,
+  EyeOff,
+  Play,
+  Pause,
+  RotateCcw,
+  Archive,
+  AlertTriangle,
+  Info,
+  Monitor,
+  Globe,
+  Cloud,
+  Lock,
+  Unlock,
+  Bell,
+  BellOff,
+  Maximize,
+  Minimize,
+  MoreHorizontal,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Copy,
+  Edit,
+  Save,
+  X,
+  Plus,
+  Minus,
+  ArrowUp,
+  ArrowDown,
+  Target,
+  Gauge,
+  Timer,
+  Battery,
+  Wifi,
+  WifiOff
+} from 'lucide-react';
+import { databaseService, ConversionJob, FileMetadata } from '@/lib/databaseService';
+import { cleanupService } from '@/lib/cleanupService';
+import { supabase } from '@/lib/supabase';
+
+export const AdminDashboard = () => {
+  const [jobs, setJobs] = useState<ConversionJob[]>([]);
+  const [recentFiles, setRecentFiles] = useState<FileMetadata[]>([]);
+  const [jobStats, setJobStats] = useState({
+    total: 0,
+    pending: 0,
+    completed: 0,
+    failed: 0
+  });
+  const [storageStats, setStorageStats] = useState({
+    totalFiles: 0,
+    totalSize: 0,
+    averageFileSize: 0
+  });
+  const [loading, setLoading] = useState(true);
+  const [cleanupResult, setCleanupResult] = useState<string>('');
+  
+  // Advanced state management
+  const [selectedTab, setSelectedTab] = useState<'overview' | 'jobs' | 'files' | 'settings'>('overview');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'failed'>('all');
+  const [dateRange, setDateRange] = useState<'today' | 'week' | 'month' | 'all'>('week');
+  const [autoRefresh, setAutoRefresh] = useState(false);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [systemHealth, setSystemHealth] = useState({
+    status: 'healthy',
+    uptime: '99.9%',
+    responseTime: '120ms',
+    lastError: null as string | null
+  });
+  const [storageUsage, setStorageUsage] = useState({
+    percentage: 0,
+    shouldCleanup: false,
+    lastCleanup: null as string | null
+  });
+  const [cleanupStatus, setCleanupStatus] = useState({
+    isRunning: false,
+    lastRun: null as string | null,
+    filesDeleted: 0
+  });
+  
+  // Modern admin features
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [realTimeData, setRealTimeData] = useState({
+    conversionsPerMinute: 0,
+    averageProcessingTime: 0,
+    errorRate: 0
+  });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [selectedTimeRange, setSelectedTimeRange] = useState<'1h' | '24h' | '7d' | '30d'>('24h');
+  const [alerts, setAlerts] = useState<any[]>([]);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [selectedJob, setSelectedJob] = useState<ConversionJob | null>(null);
+  const [showJobModal, setShowJobModal] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<FileMetadata | null>(null);
+  const [showFileModal, setShowFileModal] = useState(false);
+  const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
+  const [selectedJobs, setSelectedJobs] = useState<string[]>([]);
+  const [databaseHealth, setDatabaseHealth] = useState({
+    connected: true,
+    lastCheck: new Date().toISOString(),
+    responseTime: 0
+  });
+
+
+  useEffect(() => {
+    loadDashboardData();
+  }, []);
+
+  // Supabase real-time subscriptions
+  useEffect(() => {
+    // Subscribe to job changes
+    const jobSubscription = supabase
+      .channel('jobs-changes')
+      .on('postgres_changes', 
+        { 
+          event: '*', 
+          schema: 'public', 
+          table: 'file_processing_jobs' 
+        }, 
+        (payload) => {
+          console.log('Job change detected:', payload);
+          
+          // Add notification based on job status
+          if (payload.eventType === 'UPDATE') {
+            const newRecord = payload.new as any;
+            const oldRecord = payload.old as any;
+            
+            if (newRecord.status !== oldRecord.status) {
+              if (newRecord.status === 'completed') {
+                addNotification('success', 'Job Completed', `Job "${newRecord.job_type}" has been completed successfully.`);
+              } else if (newRecord.status === 'failed') {
+                addNotification('error', 'Job Failed', `Job "${newRecord.job_type}" has failed. Check the details for more information.`);
+              }
+            }
+          } else if (payload.eventType === 'INSERT') {
+            const newRecord = payload.new as any;
+            addNotification('info', 'New Job Created', `New job "${newRecord.job_type}" has been created and is pending.`);
+          }
+          
+          // Refresh data when jobs change
+          loadDashboardData();
+        }
+      )
+      .subscribe();
+
+    // Subscribe to file changes
+    const fileSubscription = supabase
+      .channel('files-changes')
+      .on('postgres_changes', 
+        { 
+          event: '*', 
+          schema: 'public', 
+          table: 'file_uploads' 
+        }, 
+        (payload) => {
+          console.log('File change detected:', payload);
+          
+          // Add notification for new files
+          if (payload.eventType === 'INSERT') {
+            const newRecord = payload.new as any;
+            addNotification('info', 'New File Uploaded', `New file "${newRecord.file_name}" has been uploaded.`);
+          }
+          
+          // Refresh data when files change
+          loadDashboardData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      jobSubscription.unsubscribe();
+      fileSubscription.unsubscribe();
+    };
+  }, []);
+
+  // Auto-refresh functionality
+  useEffect(() => {
+    if (autoRefresh) {
+      const interval = setInterval(loadDashboardData, 30000); // Refresh every 30 seconds
+      return () => clearInterval(interval);
+    }
+  }, [autoRefresh]);
+
+  // Click outside to close notifications
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (showNotifications) {
+        const target = event.target as Element;
+        if (!target.closest('.notification-dropdown')) {
+          setShowNotifications(false);
+        }
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showNotifications]);
+
+  // Real-time data calculation from database
+  useEffect(() => {
+    const calculateRealTimeMetrics = () => {
+      if (jobs.length === 0) return;
+
+      // Calculate conversions per minute (last 5 minutes)
+      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+      const recentJobs = jobs.filter(job => new Date(job.created_at) > fiveMinutesAgo);
+      const conversionsPerMinute = recentJobs.length / 5;
+
+      // Calculate average processing time for completed jobs
+      const completedJobs = jobs.filter(job => job.status === 'completed' && job.processing_time_ms);
+      const averageProcessingTime = completedJobs.length > 0 
+        ? completedJobs.reduce((sum, job) => sum + (job.processing_time_ms || 0), 0) / completedJobs.length
+        : 0;
+
+      // Calculate error rate
+      const totalJobs = jobs.length;
+      const failedJobs = jobs.filter(job => job.status === 'failed').length;
+      const errorRate = totalJobs > 0 ? (failedJobs / totalJobs) * 100 : 0;
+
+      setRealTimeData({
+        conversionsPerMinute: Math.round(conversionsPerMinute * 10) / 10,
+        averageProcessingTime: Math.round(averageProcessingTime),
+        errorRate: Math.round(errorRate * 10) / 10
+      });
+    };
+
+    calculateRealTimeMetrics();
+    
+    const interval = setInterval(calculateRealTimeMetrics, 10000); // Update every 10 seconds
+    return () => clearInterval(interval);
+  }, [jobs]);
+
+  // Real-time notifications based on database changes
+  useEffect(() => {
+    const checkForNewNotifications = () => {
+      // Check for new completed jobs
+      const recentCompletedJobs = jobs.filter(job => {
+        const jobTime = new Date(job.updated_at);
+        const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+        return job.status === 'completed' && jobTime > fiveMinutesAgo;
+      });
+
+      // Check for high storage usage
+      const isStorageHigh = storageUsage.percentage > 80;
+
+      // Add notifications for new completions
+      recentCompletedJobs.forEach(job => {
+        const existingNotification = notifications.find(n => 
+          n.jobId === job.id && n.type === 'success'
+        );
+        
+        if (!existingNotification) {
+          const newNotification = {
+            id: Date.now() + Math.random(),
+            type: 'success',
+            message: `${job.job_type} conversion completed`,
+            timestamp: new Date().toISOString(),
+            jobId: job.id
+          };
+          setNotifications(prev => [newNotification, ...prev.slice(0, 4)]);
+        }
+      });
+
+      // Add storage warning if needed
+      if (isStorageHigh) {
+        const existingStorageWarning = notifications.find(n => 
+          n.type === 'warning' && n.message.includes('Storage usage high')
+        );
+        
+        if (!existingStorageWarning) {
+          const newNotification = {
+            id: Date.now() + Math.random(),
+            type: 'warning',
+            message: `Storage usage high: ${storageUsage.percentage.toFixed(1)}%`,
+            timestamp: new Date().toISOString()
+          };
+          setNotifications(prev => [newNotification, ...prev.slice(0, 4)]);
+        }
+      }
+    };
+
+    checkForNewNotifications();
+    
+    const interval = setInterval(checkForNewNotifications, 15000); // Check every 15 seconds
+    return () => clearInterval(interval);
+  }, [jobs, storageUsage, notifications]);
+
+  const checkDatabaseHealth = async () => {
+    const startTime = Date.now();
+    try {
+      // Simple health check query
+      const { error } = await supabase
+        .from('file_processing_jobs')
+        .select('id')
+        .limit(1);
+      
+      const responseTime = Date.now() - startTime;
+      
+      setDatabaseHealth({
+        connected: !error,
+        lastCheck: new Date().toISOString(),
+        responseTime
+      });
+      
+      return !error;
+    } catch (error) {
+      setDatabaseHealth({
+        connected: false,
+        lastCheck: new Date().toISOString(),
+        responseTime: Date.now() - startTime
+      });
+      return false;
+    }
+  };
+
+  const loadDashboardData = async () => {
+    try {
+      setLoading(true);
+      
+      // Check database health first
+      const isHealthy = await checkDatabaseHealth();
+      if (!isHealthy) {
+        console.warn('Database health check failed, but continuing with data load...');
+      }
+      
+      console.log('Loading dashboard data...');
+      
+      const [jobsData, filesData, statsData, storageData, storageCheck] = await Promise.all([
+        databaseService.getJobs(20),
+        databaseService.getRecentFiles(10),
+        databaseService.getJobStats(),
+        databaseService.getStorageStats(),
+        databaseService.checkStorageAndCleanup()
+      ]);
+
+      console.log('Dashboard data loaded:', {
+        jobs: jobsData.length,
+        files: filesData.length,
+        stats: statsData,
+        storage: storageData
+      });
+
+      // Calculate processing time for jobs that don't have it
+      const jobsWithProcessingTime = jobsData.map(job => {
+        if (!job.processing_time_ms && (job.status === 'completed' || job.status === 'failed')) {
+          const createdAt = new Date(job.created_at);
+          const updatedAt = new Date(job.updated_at);
+          const processingTimeMs = updatedAt.getTime() - createdAt.getTime();
+          return { ...job, processing_time_ms: processingTimeMs };
+        } else if (!job.processing_time_ms && job.status === 'pending') {
+          const createdAt = new Date(job.created_at);
+          const now = new Date();
+          const processingTimeMs = now.getTime() - createdAt.getTime();
+          return { ...job, processing_time_ms: processingTimeMs };
+        }
+        return job;
+      });
+
+      setJobs(jobsWithProcessingTime);
+      setRecentFiles(filesData);
+      setJobStats(statsData);
+      setStorageStats(storageData);
+      
+      // Update storage usage
+      setStorageUsage({
+        percentage: storageCheck.currentUsage,
+        shouldCleanup: storageCheck.shouldCleanup,
+        lastCleanup: storageCheck.filesDeleted > 0 ? new Date().toISOString() : null
+      });
+
+      // Update cleanup status
+      const cleanupServiceStatus = cleanupService.getStatus();
+      setCleanupStatus({
+        isRunning: cleanupServiceStatus.isRunning,
+        lastRun: cleanupServiceStatus.isRunning ? new Date().toISOString() : null,
+        filesDeleted: storageCheck.filesDeleted
+      });
+    } catch (error) {
+      console.error('Error loading dashboard data:', error);
+      setDatabaseHealth(prev => ({ ...prev, connected: false }));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCleanup = async () => {
+    try {
+      const deletedCount = await databaseService.cleanupOldFiles(1);
+      setCleanupResult(`Cleaned up ${deletedCount} old files`);
+      await loadDashboardData(); // Refresh data
+    } catch (error) {
+      console.error('Error during cleanup:', error);
+      setCleanupResult('Cleanup failed');
+    }
+  };
+
+  const handleAggressiveCleanup = async () => {
+    try {
+      const result = await cleanupService.manualCleanup('aggressive');
+      setCleanupResult(`${result.strategy}: Cleaned up ${result.filesDeleted} files`);
+      await loadDashboardData();
+    } catch (error) {
+      console.error('Error during aggressive cleanup:', error);
+      setCleanupResult('Aggressive cleanup failed');
+    }
+  };
+
+  const handleEmergencyCleanup = async () => {
+    try {
+      const deletedCount = await cleanupService.emergencyCleanup();
+      setCleanupResult(`Emergency cleanup: Removed ${deletedCount} files`);
+      await loadDashboardData();
+    } catch (error) {
+      console.error('Error during emergency cleanup:', error);
+      setCleanupResult('Emergency cleanup failed');
+    }
+  };
+
+  const toggleAutoCleanup = () => {
+    if (cleanupStatus.isRunning) {
+      cleanupService.stopAutoCleanup();
+      setCleanupStatus(prev => ({ ...prev, isRunning: false }));
+    } else {
+      cleanupService.startAutoCleanup(30); // Every 30 minutes
+      setCleanupStatus(prev => ({ ...prev, isRunning: true }));
+    }
+  };
+
+  const formatFileSize = (bytes: number) => {
+    if (bytes === 0) return '0 Bytes';
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  const formatProcessingTime = (ms: number | null | undefined, status: string) => {
+    if (!ms) return '-';
+    if (status === 'pending') {
+      return `${(ms / 1000).toFixed(1)}s (processing...)`;
+    }
+    if (ms < 1000) return `${ms}ms`;
+    if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+    return `${(ms / 60000).toFixed(1)}m`;
+  };
+
+  const handleViewJob = (job: ConversionJob) => {
+    setSelectedJob(job);
+    setShowJobModal(true);
+  };
+
+  const handleDownloadJob = async (job: ConversionJob) => {
+    try {
+      console.log('Downloading job:', job);
+      console.log('Job output files:', job.output_files);
+      
+      if (job.output_files && job.output_files.length > 0) {
+        // Get download URL for the first output file
+        const downloadUrl = await databaseService.getDownloadUrl(job.output_files[0].path);
+        console.log('Download URL generated:', downloadUrl);
+        
+        // Create download link and trigger download
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.download = job.output_files[0].name || 'converted-file';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        setCleanupResult(`Download started: ${job.output_files[0].name || 'converted-file'}`);
+      } else {
+        console.log('No output files available');
+        setCleanupResult('No output files available for download');
+        alert('No output files available for download');
+      }
+    } catch (error) {
+      console.error('Error downloading file:', error);
+      setCleanupResult(`Download failed: ${error.message}`);
+      alert('Failed to download file');
+    }
+  };
+
+  const handleDeleteJob = async (job: ConversionJob) => {
+    if (confirm(`Are you sure you want to delete job "${job.job_type}"?`)) {
+      try {
+        setLoading(true);
+        console.log('Deleting job:', job);
+        
+        // Delete associated files first
+        if (job.output_files && job.output_files.length > 0) {
+          const filePaths = job.output_files.map(file => file.path);
+          console.log('Deleting files from storage:', filePaths);
+          
+          const { error: storageError } = await supabase.storage
+            .from('pdf-files')
+            .remove(filePaths);
+          
+          if (storageError) {
+            console.error('Error deleting files from storage:', storageError);
+          } else {
+            console.log('Files deleted from storage successfully');
+          }
+        }
+        
+        // Delete job from database
+        const { error } = await supabase
+          .from('file_processing_jobs')
+          .delete()
+          .eq('id', job.id);
+
+        if (error) {
+          throw new Error(`Failed to delete job: ${error.message}`);
+        }
+
+        console.log('Job deleted from database successfully');
+        setCleanupResult(`Job "${job.job_type}" deleted successfully`);
+        
+        // Refresh data
+        await loadDashboardData();
+      } catch (error) {
+        console.error('Error deleting job:', error);
+        setCleanupResult(`Failed to delete job: ${error.message}`);
+        alert('Failed to delete job');
+      } finally {
+        setLoading(false);
+      }
+    }
+  };
+
+  const handleBulkDeleteJobs = async () => {
+    if (selectedJobs.length === 0) {
+      alert('Please select jobs to delete');
+      return;
+    }
+
+    if (confirm(`Are you sure you want to delete ${selectedJobs.length} jobs?`)) {
+      try {
+        let deletedCount = 0;
+        let errorCount = 0;
+
+        for (const jobId of selectedJobs) {
+          try {
+            // Get job details first
+            const job = jobs.find(j => j.id === jobId);
+            if (job) {
+              // Delete associated files
+              if (job.output_files && job.output_files.length > 0) {
+                const filePaths = job.output_files.map(file => file.path);
+                await supabase.storage
+                  .from('pdf-files')
+                  .remove(filePaths);
+              }
+              
+              // Delete job from database
+              const { error } = await supabase
+                .from('file_processing_jobs')
+                .delete()
+                .eq('id', jobId);
+
+              if (!error) {
+                deletedCount++;
+              } else {
+                errorCount++;
+              }
+            }
+          } catch (error) {
+            console.error(`Error deleting job ${jobId}:`, error);
+            errorCount++;
+          }
+        }
+
+        // Clear selection and refresh data
+        setSelectedJobs([]);
+        await loadDashboardData();
+        
+        alert(`Bulk delete completed: ${deletedCount} jobs deleted, ${errorCount} errors`);
+      } catch (error) {
+        console.error('Error during bulk delete:', error);
+        alert('Bulk delete failed');
+      }
+    }
+  };
+
+  const handleBulkDeleteFiles = async () => {
+    if (selectedFiles.length === 0) {
+      alert('Please select files to delete');
+      return;
+    }
+
+    if (confirm(`Are you sure you want to delete ${selectedFiles.length} files?`)) {
+      try {
+        let deletedCount = 0;
+        let errorCount = 0;
+
+        for (const fileId of selectedFiles) {
+          try {
+            await databaseService.deleteFile(fileId);
+            deletedCount++;
+          } catch (error) {
+            console.error(`Error deleting file ${fileId}:`, error);
+            errorCount++;
+          }
+        }
+
+        // Clear selection and refresh data
+        setSelectedFiles([]);
+        await loadDashboardData();
+        
+        alert(`Bulk delete completed: ${deletedCount} files deleted, ${errorCount} errors`);
+      } catch (error) {
+        console.error('Error during bulk delete:', error);
+        alert('Bulk delete failed');
+      }
+    }
+  };
+
+  const handleSelectAllJobs = () => {
+    if (selectedJobs.length === filteredJobs.length) {
+      setSelectedJobs([]);
+    } else {
+      setSelectedJobs(filteredJobs.map(job => job.id));
+    }
+  };
+
+  const handleSelectAllFiles = () => {
+    if (selectedFiles.length === filteredFiles.length) {
+      setSelectedFiles([]);
+    } else {
+      setSelectedFiles(filteredFiles.map(file => file.id));
+    }
+  };
+
+  const handleDownloadFile = async (file: FileMetadata) => {
+    try {
+      console.log('Downloading file:', file);
+      
+      // Create download URL from file path
+      const downloadUrl = await databaseService.getDownloadUrl(file.file_path);
+      
+      if (downloadUrl) {
+        // Create temporary link and trigger download
+        const link = document.createElement('a');
+        link.href = downloadUrl;
+        link.download = file.file_name;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        
+        console.log('File download initiated:', file.file_name);
+        setCleanupResult(`Download started: ${file.file_name}`);
+      } else {
+        console.error('No download URL available for file:', file.file_name);
+        setCleanupResult(`Download failed: No URL available for ${file.file_name}`);
+      }
+    } catch (error) {
+      console.error('Error downloading file:', error);
+      setCleanupResult(`Download failed: ${error.message}`);
+    }
+  };
+
+  const handleViewFile = (file: FileMetadata) => {
+    console.log('Viewing file details:', file);
+    setSelectedFile(file);
+    setShowFileModal(true);
+    setCleanupResult(`Viewing file: ${file.file_name}`);
+  };
+
+  const handleDeleteFile = async (file: FileMetadata) => {
+    if (!confirm(`Are you sure you want to delete "${file.file_name}"?`)) {
+      return;
+    }
+    
+    try {
+      setLoading(true);
+      await databaseService.deleteFile(file.id);
+      setCleanupResult(`File "${file.file_name}" deleted successfully`);
+      await loadDashboardData();
+    } catch (error) {
+      console.error('Error deleting file:', error);
+      setCleanupResult(`Failed to delete file: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpdateProcessingTimes = async () => {
+    try {
+      setLoading(true);
+      const updatedCount = await databaseService.updateProcessingTimeForJobs();
+      setCleanupResult(`Updated processing time for ${updatedCount} jobs`);
+      await loadDashboardData(); // Refresh data
+    } catch (error) {
+      console.error('Error updating processing times:', error);
+      setCleanupResult('Failed to update processing times');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateTestJob = async () => {
+    try {
+      setLoading(true);
+      console.log('Creating test job...');
+      
+      const jobId = await databaseService.createJob(
+        'test_job',
+        [{
+          name: 'test-file.pdf',
+          path: 'test/path',
+          size: 1024,
+          mimeType: 'application/pdf'
+        }]
+      );
+      
+      console.log('Test job created:', jobId);
+      
+      // Update job status to completed
+      await databaseService.updateJobWithProcessingTime(jobId, 'completed', [{
+        name: 'test-output.pdf',
+        path: 'test/output',
+        size: 2048
+      }]);
+      
+      console.log('Test job completed');
+      setCleanupResult(`Test job created and completed: ${jobId}`);
+      await loadDashboardData(); // Refresh data
+    } catch (error) {
+      console.error('Error creating test job:', error);
+      setCleanupResult(`Test job failed: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCheckDatabase = async () => {
+    try {
+      setLoading(true);
+      console.log('Checking database connection...');
+      
+      // Test basic connection
+      const { data, error } = await supabase
+        .from('file_processing_jobs')
+        .select('count')
+        .limit(1);
+      
+      if (error) {
+        throw new Error(`Database connection failed: ${error.message}`);
+      }
+      
+      console.log('Database connection successful');
+      setCleanupResult('Database connection successful! Tables are accessible.');
+      
+      // Try to get current data
+      await loadDashboardData();
+    } catch (error) {
+      console.error('Database check failed:', error);
+      setCleanupResult(`Database check failed: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleExportData = async () => {
+    try {
+      setLoading(true);
+      console.log('Exporting data...');
+      
+      // Get all jobs and files data
+      const [jobsData, filesData] = await Promise.all([
+        databaseService.getJobs(1000), // Get more jobs for export
+        databaseService.getRecentFiles(1000) // Get more files for export
+      ]);
+      
+      // Create export data
+      const exportData = {
+        exportDate: new Date().toISOString(),
+        jobs: jobsData,
+        files: filesData,
+        stats: {
+          totalJobs: jobsData.length,
+          totalFiles: filesData.length,
+          completedJobs: jobsData.filter(job => job.status === 'completed').length,
+          failedJobs: jobsData.filter(job => job.status === 'failed').length,
+          pendingJobs: jobsData.filter(job => job.status === 'pending').length
+        }
+      };
+      
+      // Create and download JSON file
+      const dataStr = JSON.stringify(exportData, null, 2);
+      const dataBlob = new Blob([dataStr], { type: 'application/json' });
+      const url = URL.createObjectURL(dataBlob);
+      
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `pdf-tools-export-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      
+      setCleanupResult(`Data exported successfully! ${jobsData.length} jobs and ${filesData.length} files exported.`);
+    } catch (error) {
+      console.error('Export failed:', error);
+      setCleanupResult(`Export failed: ${error.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Notification functions
+  const addNotification = (type: 'success' | 'error' | 'info' | 'warning', title: string, message: string) => {
+    const notification = {
+      id: Date.now().toString(),
+      type,
+      title,
+      message,
+      timestamp: new Date(),
+      read: false
+    };
+    
+    setNotifications(prev => [notification, ...prev]);
+    setUnreadCount(prev => prev + 1);
+    
+    // Auto-remove after 10 seconds
+    setTimeout(() => {
+      removeNotification(notification.id);
+    }, 10000);
+  };
+
+  const removeNotification = (id: string) => {
+    setNotifications(prev => prev.filter(n => n.id !== id));
+  };
+
+  const markAsRead = (id: string) => {
+    setNotifications(prev => 
+      prev.map(n => n.id === id ? { ...n, read: true } : n)
+    );
+    setUnreadCount(prev => Math.max(0, prev - 1));
+  };
+
+  const markAllAsRead = () => {
+    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    setUnreadCount(0);
+  };
+
+  const clearAllNotifications = () => {
+    setNotifications([]);
+    setUnreadCount(0);
+  };
+
+  const toggleNotifications = () => {
+    setShowNotifications(!showNotifications);
+  };
+
+  // Add test notifications
+  const addTestNotifications = () => {
+    addNotification('success', 'System Online', 'All systems are operational and running smoothly.');
+    addNotification('info', 'New Job Created', 'PDF to DOCX conversion job has been created.');
+    addNotification('warning', 'Storage Usage High', 'Storage usage is at 85%. Consider running cleanup.');
+    addNotification('error', 'Job Failed', 'Image to PDF conversion failed due to invalid file format.');
+  };
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case 'completed':
+        return <CheckCircle className="h-4 w-4 text-green-500" />;
+      case 'failed':
+        return <XCircle className="h-4 w-4 text-red-500" />;
+      case 'pending':
+        return <Clock className="h-4 w-4 text-yellow-500" />;
+      default:
+        return <AlertCircle className="h-4 w-4 text-gray-500" />;
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center p-8">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  // Filter data based on search and filters
+  const filteredJobs = jobs.filter(job => {
+    const matchesSearch = job.job_type.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = statusFilter === 'all' || job.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  const filteredFiles = recentFiles.filter(file => {
+    const matchesSearch = file.file_name.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesStatus = statusFilter === 'all' || file.conversion_status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      {/* Modern Header */}
+      <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <button
+                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                className="p-2 hover:bg-white/10 rounded-lg transition-colors"
+              >
+                {sidebarCollapsed ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
+              </button>
+              <div className="flex items-center gap-3">
+                <div className="p-2 bg-white/20 rounded-lg">
+                  <Monitor className="h-6 w-6" />
+                </div>
+                <div>
+                  <h1 className="text-2xl font-bold">Admin Dashboard</h1>
+                  <p className="text-blue-100 text-sm">Real-time system monitoring</p>
+                </div>
+              </div>
+            </div>
+            
+            <div className="flex items-center gap-4">
+              {/* System Status */}
+              <div className="flex items-center gap-2 bg-white/10 px-3 py-2 rounded-lg">
+                <div className={`w-2 h-2 rounded-full ${
+                  systemHealth.status === 'healthy' && databaseHealth.connected ? 'bg-green-400' : 'bg-red-400'
+                } animate-pulse`}></div>
+                <span className="text-sm font-medium">
+                  {systemHealth.status === 'healthy' && databaseHealth.connected ? 'All Systems Operational' : 'System Issues Detected'}
+                </span>
+              </div>
+
+              {/* Database Health */}
+              <div className="flex items-center gap-2 bg-white/10 px-3 py-2 rounded-lg">
+                <div className={`w-2 h-2 rounded-full ${
+                  databaseHealth.connected ? 'bg-green-400' : 'bg-red-400'
+                }`}></div>
+                <span className="text-sm font-medium">
+                  DB: {databaseHealth.connected ? 'Connected' : 'Disconnected'} ({databaseHealth.responseTime}ms)
+                </span>
+              </div>
+
+              {/* Notifications */}
+              <div className="relative">
+                <button 
+                  onClick={toggleNotifications}
+                  className="p-2 hover:bg-white/10 rounded-lg transition-colors relative"
+                >
+                  <Bell className="h-5 w-5" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full h-5 w-5 flex items-center justify-center animate-pulse">
+                      {unreadCount}
+                    </span>
+                  )}
+                </button>
+                
+                {/* Notification Dropdown */}
+                {showNotifications && (
+                  <div className="notification-dropdown absolute right-0 top-12 w-80 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 z-50">
+                    <div className="p-4 border-b border-gray-200 dark:border-gray-700">
+                      <div className="flex items-center justify-between">
+                        <h3 className="font-semibold text-gray-900 dark:text-gray-100">Notifications</h3>
+                        <div className="flex items-center gap-2">
+                          {unreadCount > 0 && (
+                            <button
+                              onClick={markAllAsRead}
+                              className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                            >
+                              Mark all read
+                            </button>
+                          )}
+                          <button
+                            onClick={clearAllNotifications}
+                            className="text-xs text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300"
+                          >
+                            Clear all
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    
+                    <div className="max-h-96 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <div className="p-4 text-center text-gray-500 dark:text-gray-400">
+                          <Bell className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                          <p>No notifications</p>
+                        </div>
+                      ) : (
+                        notifications.map((notification) => (
+                          <div
+                            key={notification.id}
+                            className={`p-4 border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors ${
+                              !notification.read ? 'bg-blue-50 dark:bg-blue-900/20' : ''
+                            }`}
+                          >
+                            <div className="flex items-start gap-3">
+                              <div className={`w-2 h-2 rounded-full mt-2 ${
+                                notification.type === 'success' ? 'bg-green-500' :
+                                notification.type === 'error' ? 'bg-red-500' :
+                                notification.type === 'warning' ? 'bg-yellow-500' :
+                                'bg-blue-500'
+                              }`}></div>
+                              <div className="flex-1 min-w-0">
+                                <div className="flex items-center justify-between">
+                                  <h4 className={`text-sm font-medium ${
+                                    !notification.read ? 'text-gray-900 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'
+                                  }`}>
+                                    {notification.title}
+                                  </h4>
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-xs text-gray-500 dark:text-gray-400">
+                                      {notification.timestamp.toLocaleTimeString()}
+                                    </span>
+                                    <button
+                                      onClick={() => removeNotification(notification.id)}
+                                      className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                                    >
+                                      <X className="h-4 w-4" />
+                                    </button>
+                                  </div>
+                                </div>
+                                <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+                                  {notification.message}
+                                </p>
+                                {!notification.read && (
+                                  <button
+                                    onClick={() => markAsRead(notification.id)}
+                                    className="text-xs text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 mt-1"
+                                  >
+                                    Mark as read
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+               {/* Quick Actions */}
+               <div className="flex items-center gap-2">
+                 <button
+                   onClick={() => setAutoRefresh(!autoRefresh)}
+                   className={`p-2 rounded-lg transition-colors ${
+                     autoRefresh ? 'bg-green-500 hover:bg-green-600' : 'bg-white/10 hover:bg-white/20'
+                   }`}
+                   title={autoRefresh ? 'Stop Auto Refresh' : 'Start Auto Refresh'}
+                 >
+                   {autoRefresh ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+                 </button>
+                 
+                 <button
+                   onClick={loadDashboardData}
+                   className="p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
+                   title="Refresh Data"
+                 >
+                   <RefreshCw className="h-4 w-4" />
+                 </button>
+
+                 <button
+                   onClick={() => setIsFullscreen(!isFullscreen)}
+                   className="p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
+                   title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                 >
+                   {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
+                 </button>
+               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Modern Navigation */}
+      <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 shadow-sm">
+        <div className="container mx-auto px-4">
+          <div className="flex items-center justify-between">
+            <div className="flex space-x-1">
+              {[
+                { id: 'overview', label: 'Overview', icon: BarChart3, count: jobStats.total },
+                { id: 'jobs', label: 'Jobs', icon: Database, count: jobs.length },
+                { id: 'files', label: 'Files', icon: FileText, count: recentFiles.length },
+                { id: 'settings', label: 'Settings', icon: Settings }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setSelectedTab(tab.id as any)}
+                   className={`flex items-center gap-2 px-4 py-3 border-b-2 transition-all duration-200 ${
+                     selectedTab === tab.id
+                       ? 'border-blue-500 text-blue-600 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-400'
+                       : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700'
+                   }`}
+                >
+                  <tab.icon className="h-4 w-4" />
+                  {tab.label}
+                  {tab.count !== undefined && (
+                    <span className={`px-2 py-1 text-xs rounded-full ${
+                      selectedTab === tab.id 
+                        ? 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400' 
+                        : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
+                    }`}>
+                      {tab.count}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Time Range Selector */}
+            <div className="flex items-center gap-4">
+              <div className="flex items-center gap-2">
+                <Calendar className="h-4 w-4 text-gray-500" />
+                 <select
+                   value={selectedTimeRange}
+                   onChange={(e) => setSelectedTimeRange(e.target.value as any)}
+                   className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                 >
+                  <option value="1h">Last Hour</option>
+                  <option value="24h">Last 24 Hours</option>
+                  <option value="7d">Last 7 Days</option>
+                  <option value="30d">Last 30 Days</option>
+                </select>
+              </div>
+
+               {/* Real-time Indicators */}
+               <div className="flex items-center gap-4 text-sm text-gray-600 dark:text-gray-400">
+                 <div className="flex items-center gap-1">
+                   <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                   <span>Live</span>
+                 </div>
+                 <div className="flex items-center gap-1">
+                   <Activity className="h-4 w-4" />
+                   <span>{realTimeData.conversionsPerMinute}/min</span>
+                 </div>
+                 <div className="flex items-center gap-1">
+                   <Timer className="h-4 w-4" />
+                   <span>{formatProcessingTime(realTimeData.averageProcessingTime, 'completed')}</span>
+                 </div>
+                 <div className="flex items-center gap-1">
+                   <AlertCircle className="h-4 w-4" />
+                   <span>{realTimeData.errorRate}% errors</span>
+                 </div>
+               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="container mx-auto px-4 py-6 bg-gray-50 dark:bg-gray-900">
+        {selectedTab === 'overview' && (
+          <div className="space-y-6">
+
+            {/* Advanced Stats Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 p-6 rounded-xl border border-blue-200 dark:border-blue-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-blue-600 dark:text-blue-400">Total Jobs</p>
+                    <p className="text-3xl font-bold text-blue-900 dark:text-blue-100">{jobStats.total}</p>
+                    <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">All time</p>
+                  </div>
+                  <Database className="h-12 w-12 text-blue-500 opacity-20" />
+                </div>
+              </div>
+
+              <div className="bg-gradient-to-br from-green-50 to-green-100 dark:from-green-900/20 dark:to-green-800/20 p-6 rounded-xl border border-green-200 dark:border-green-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-green-600 dark:text-green-400">Success Rate</p>
+                    <p className="text-3xl font-bold text-green-900 dark:text-green-100">
+                      {jobStats.total > 0 ? Math.round((jobStats.completed / jobStats.total) * 100) : 0}%
+                    </p>
+                    <p className="text-xs text-green-600 dark:text-green-400 mt-1">{jobStats.completed} completed</p>
+                  </div>
+                  <TrendingUp className="h-12 w-12 text-green-500 opacity-20" />
+                </div>
+              </div>
+
+              <div className="bg-gradient-to-br from-purple-50 to-purple-100 dark:from-purple-900/20 dark:to-purple-800/20 p-6 rounded-xl border border-purple-200 dark:border-purple-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-purple-600 dark:text-purple-400">Storage Used</p>
+                    <p className="text-3xl font-bold text-purple-900 dark:text-purple-100">
+                      {formatFileSize(storageStats.totalSize)}
+                    </p>
+                    <p className="text-xs text-purple-600 dark:text-purple-400 mt-1">{storageStats.totalFiles} files</p>
+                  </div>
+                  <HardDrive className="h-12 w-12 text-purple-500 opacity-20" />
+                </div>
+              </div>
+
+              <div className="bg-gradient-to-br from-orange-50 to-orange-100 dark:from-orange-900/20 dark:to-orange-800/20 p-6 rounded-xl border border-orange-200 dark:border-orange-800">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-orange-600 dark:text-orange-400">System Health</p>
+                    <p className="text-3xl font-bold text-orange-900 dark:text-orange-100">{systemHealth.uptime}</p>
+                    <p className="text-xs text-orange-600 dark:text-orange-400 mt-1">Uptime</p>
+                  </div>
+                  <Activity className="h-12 w-12 text-orange-500 opacity-20" />
+                </div>
+              </div>
+            </div>
+
+
+            {/* Real-time Activity Feed */}
+            <div className="bg-card p-6 rounded-lg border">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-xl font-semibold flex items-center gap-2">
+                  <Activity className="h-5 w-5" />
+                  Real-time Activity
+                </h3>
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                  <span className="text-sm text-muted-foreground">Live</span>
+                </div>
+              </div>
+              
+              {/* Real-time Metrics */}
+              <div className="grid grid-cols-3 gap-4 mb-4 p-4 bg-muted/20 rounded-lg">
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-blue-600">{realTimeData.conversionsPerMinute}</div>
+                  <div className="text-xs text-muted-foreground">Conversions/min</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-green-600">{formatProcessingTime(realTimeData.averageProcessingTime, 'completed')}</div>
+                  <div className="text-xs text-muted-foreground">Avg Processing</div>
+                </div>
+                <div className="text-center">
+                  <div className="text-2xl font-bold text-red-600">{realTimeData.errorRate}%</div>
+                  <div className="text-xs text-muted-foreground">Error Rate</div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                {jobs.slice(0, 5).map((job) => (
+                  <div key={job.id} className="flex items-center gap-3 p-3 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+                    <div className="flex items-center gap-2">
+                      {getStatusIcon(job.status)}
+                      <span className="text-sm font-medium">{job.job_type}</span>
+                    </div>
+                    <div className="flex-1">
+                      <div className="text-xs text-muted-foreground">
+                        {new Date(job.created_at).toLocaleString()}
+                      </div>
+                      {job.processing_time_ms && (
+                        <div className="text-xs text-blue-600">
+                          {formatProcessingTime(job.processing_time_ms, job.status)}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                        job.status === 'completed' 
+                          ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400' 
+                          : job.status === 'failed'
+                          ? 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                          : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'
+                      }`}>
+                        {job.status}
+                      </span>
+                      {job.status === 'pending' && (
+                        <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedTab === 'jobs' && (
+          <div className="space-y-6">
+            {/* Jobs Management */}
+             <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+              <div className="flex items-center justify-between mb-6">
+                 <div>
+                   <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Job Management</h3>
+                   <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Monitor and manage conversion jobs</p>
+                 </div>
+                <div className="flex items-center gap-4">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-gray-500" />
+                    <input
+                      type="text"
+                      placeholder="Search jobs..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400"
+                    />
+                  </div>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as any)}
+                    className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  >
+                    <option value="all">All Status</option>
+                    <option value="pending">Pending</option>
+                    <option value="completed">Completed</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                  <button className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    <Plus className="h-4 w-4" />
+                    New Job
+                  </button>
+                </div>
+              </div>
+
+              {/* Bulk Actions */}
+              {selectedJobs.length > 0 && (
+                <div className="mb-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <span className="text-sm font-medium text-blue-900 dark:text-blue-100">
+                        {selectedJobs.length} job{selectedJobs.length > 1 ? 's' : ''} selected
+                      </span>
+                      <button
+                        onClick={() => setSelectedJobs([])}
+                        className="text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-200"
+                      >
+                        Clear Selection
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleBulkDeleteJobs}
+                        className="flex items-center gap-2 px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Delete Selected
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              
+              {/* Jobs Table */}
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead>
+                    <tr className="border-b border-gray-200 dark:border-gray-700">
+                      <th className="text-left py-3 px-4 font-medium text-gray-600 dark:text-gray-400">
+                        <input
+                          type="checkbox"
+                          checked={selectedJobs.length === filteredJobs.length && filteredJobs.length > 0}
+                          onChange={handleSelectAllJobs}
+                          className="rounded border-gray-300 dark:border-gray-600"
+                        />
+                      </th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600 dark:text-gray-400">Job Type</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600 dark:text-gray-400">Status</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600 dark:text-gray-400">Created</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600 dark:text-gray-400">Processing Time</th>
+                      <th className="text-left py-3 px-4 font-medium text-gray-600 dark:text-gray-400">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredJobs.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="text-center py-8 text-gray-500 dark:text-gray-400">
+                          No jobs found
+                        </td>
+                      </tr>
+                    ) : (
+                      filteredJobs.map((job) => (
+                        <tr key={job.id} className="border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                          <td className="py-4 px-4">
+                            <input
+                              type="checkbox"
+                              checked={selectedJobs.includes(job.id)}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedJobs([...selectedJobs, job.id]);
+                                } else {
+                                  setSelectedJobs(selectedJobs.filter(id => id !== job.id));
+                                }
+                              }}
+                              className="rounded border-gray-300 dark:border-gray-600"
+                            />
+                          </td>
+                          <td className="py-4 px-4">
+                            <div className="flex items-center gap-3">
+                              {getStatusIcon(job.status)}
+                              <div>
+                                <p className="font-medium text-gray-900 dark:text-gray-100">{job.job_type}</p>
+                                <p className="text-sm text-gray-500 dark:text-gray-400">ID: {job.id.slice(0, 8)}...</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-4 px-4">
+                            <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                              job.status === 'completed' 
+                                ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400' 
+                                : job.status === 'failed'
+                                ? 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                                : 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'
+                            }`}>
+                              {job.status}
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 text-sm text-gray-600 dark:text-gray-400">
+                            {new Date(job.created_at).toLocaleString()}
+                          </td>
+                          <td className="py-4 px-4 text-sm text-gray-600 dark:text-gray-400">
+                            <div className="flex items-center gap-2">
+                              {formatProcessingTime(job.processing_time_ms, job.status)}
+                              {job.status === 'pending' && (
+                                <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-4 px-4">
+                            <div className="flex items-center gap-2">
+                              <button 
+                                onClick={() => handleViewJob(job)}
+                                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors" 
+                                title="View Details"
+                              >
+                                <Eye className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+                              </button>
+                              <button 
+                                onClick={() => handleDownloadJob(job)}
+                                disabled={job.status !== 'completed' || !job.output_files || job.output_files.length === 0}
+                                className={`p-2 rounded-lg transition-colors ${
+                                  job.status === 'completed' && job.output_files && job.output_files.length > 0
+                                    ? 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400'
+                                    : 'text-gray-300 dark:text-gray-600 cursor-not-allowed'
+                                }`}
+                                title={job.status === 'completed' && job.output_files && job.output_files.length > 0 ? "Download" : "No files available"}
+                              >
+                                <Download className="h-4 w-4" />
+                              </button>
+                              <button 
+                                onClick={() => handleDeleteJob(job)}
+                                className="p-2 hover:bg-red-100 dark:hover:bg-red-900/20 rounded-lg transition-colors text-red-600 dark:text-red-400" 
+                                title="Delete Job"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedTab === 'files' && (
+          <div className="space-y-6">
+            {/* Files Management */}
+            <div className="bg-card p-6 rounded-lg border">
+              <div className="flex items-center justify-between mb-6">
+                <h3 className="text-xl font-semibold">File Management</h3>
+                <div className="flex items-center gap-4">
+                  <div className="relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                    <input
+                      type="text"
+                      placeholder="Search files..."
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                      className="pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
+                  </div>
+                  <select
+                    value={statusFilter}
+                    onChange={(e) => setStatusFilter(e.target.value as any)}
+                    className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                  >
+                    <option value="all">All Status</option>
+                    <option value="pending">Pending</option>
+                    <option value="completed">Completed</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Bulk Actions for Files */}
+              {selectedFiles.length > 0 && (
+                <div className="mb-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-4">
+                      <span className="text-sm font-medium text-blue-900 dark:text-blue-100">
+                        {selectedFiles.length} file{selectedFiles.length > 1 ? 's' : ''} selected
+                      </span>
+                      <button
+                        onClick={() => setSelectedFiles([])}
+                        className="text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-200"
+                      >
+                        Clear Selection
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleBulkDeleteFiles}
+                        className="flex items-center gap-2 px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        Delete Selected
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div className="space-y-3">
+                {filteredFiles.length === 0 ? (
+                  <p className="text-muted-foreground text-center py-8">No files found</p>
+                ) : (
+                  filteredFiles.map((file) => (
+                    <div key={file.id} className="flex items-center justify-between p-4 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+                      <div className="flex items-center gap-4">
+                        <input
+                          type="checkbox"
+                          checked={selectedFiles.includes(file.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedFiles([...selectedFiles, file.id]);
+                            } else {
+                              setSelectedFiles(selectedFiles.filter(id => id !== file.id));
+                            }
+                          }}
+                          className="rounded border-gray-300"
+                        />
+                        <FileText className="h-5 w-5 text-primary" />
+                        <div>
+                          <p className="font-medium">{file.file_name}</p>
+                          <p className="text-sm text-muted-foreground">
+                            {file.tool_used} • {formatFileSize(file.file_size)} • {new Date(file.created_at).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-4">
+                        <span className={`px-3 py-1 rounded-full text-sm font-medium ${
+                          file.conversion_status === 'completed' 
+                            ? 'bg-green-100 text-green-700' 
+                            : file.conversion_status === 'failed'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-yellow-100 text-yellow-700'
+                        }`}>
+                          {file.conversion_status}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <button 
+                            onClick={() => handleDownloadFile(file)}
+                            className="p-2 hover:bg-muted rounded-lg transition-colors"
+                            title="Download File"
+                          >
+                            <Download className="h-4 w-4" />
+                          </button>
+                          <button 
+                            onClick={() => handleViewFile(file)}
+                            className="p-2 hover:bg-muted rounded-lg transition-colors"
+                            title="View File Details"
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+                          <button 
+                            onClick={() => handleDeleteFile(file)}
+                            className="p-2 hover:bg-red-100 rounded-lg transition-colors text-red-500"
+                            title="Delete File"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {selectedTab === 'settings' && (
+          <div className="space-y-6">
+            {/* System Settings */}
+            <div className="bg-card p-6 rounded-lg border">
+              <h3 className="text-xl font-semibold mb-6">System Settings</h3>
+              <div className="space-y-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">Auto Refresh</p>
+                    <p className="text-sm text-muted-foreground">Automatically refresh data every 30 seconds</p>
+                  </div>
+                  <button
+                    onClick={() => setAutoRefresh(!autoRefresh)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      autoRefresh ? 'bg-primary' : 'bg-muted'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        autoRefresh ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">Advanced Mode</p>
+                    <p className="text-sm text-muted-foreground">Show advanced system information</p>
+                  </div>
+                  <button
+                    onClick={() => setShowAdvanced(!showAdvanced)}
+                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                      showAdvanced ? 'bg-primary' : 'bg-muted'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                        showAdvanced ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {/* Storage Management */}
+                <div className="border-t pt-6">
+                  <h4 className="font-medium mb-4">Storage Management</h4>
+                  
+                  {/* Storage Usage Indicator */}
+                  <div className="mb-6">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-sm font-medium">Storage Usage</span>
+                      <span className="text-sm text-muted-foreground">
+                        {storageUsage.percentage.toFixed(1)}% of 1GB (Free Plan)
+                      </span>
+                    </div>
+                    <div className="w-full bg-muted rounded-full h-2">
+                      <div 
+                        className={`h-2 rounded-full transition-all duration-300 ${
+                          storageUsage.percentage > 80 ? 'bg-red-500' :
+                          storageUsage.percentage > 60 ? 'bg-yellow-500' : 'bg-green-500'
+                        }`}
+                        style={{ width: `${Math.min(storageUsage.percentage, 100)}%` }}
+                      ></div>
+                    </div>
+                    {storageUsage.shouldCleanup && (
+                      <div className="flex items-center gap-2 mt-2 text-orange-600">
+                        <AlertTriangle className="h-4 w-4" />
+                        <span className="text-sm font-medium">Storage usage high - cleanup recommended</span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Auto Cleanup Toggle */}
+                  <div className="flex items-center justify-between mb-6">
+                    <div>
+                      <p className="font-medium">Auto Cleanup Service</p>
+                      <p className="text-sm text-muted-foreground">
+                        Automatically clean up old files every 30 minutes
+                      </p>
+                    </div>
+                    <button
+                      onClick={toggleAutoCleanup}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                        cleanupStatus.isRunning ? 'bg-primary' : 'bg-muted'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          cleanupStatus.isRunning ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {/* Cleanup Actions */}
+                  <div className="space-y-4">
+                    <h5 className="font-medium">Manual Cleanup Actions</h5>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <button 
+                        onClick={handleCleanup}
+                        className="flex items-center gap-2 px-4 py-3 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <div className="text-left">
+                          <div className="font-medium">Regular Cleanup</div>
+                          <div className="text-xs opacity-90">Files older than 1 day</div>
+                        </div>
+                      </button>
+                      
+                      <button 
+                        onClick={handleAggressiveCleanup}
+                        className="flex items-center gap-2 px-4 py-3 bg-red-500 text-white rounded-lg hover:bg-red-600 transition-colors"
+                      >
+                        <AlertTriangle className="h-4 w-4" />
+                        <div className="text-left">
+                          <div className="font-medium">Aggressive Cleanup</div>
+                          <div className="text-xs opacity-90">Files older than 1 hour</div>
+                        </div>
+                      </button>
+                      
+                      <button 
+                        onClick={handleEmergencyCleanup}
+                        className="flex items-center gap-2 px-4 py-3 bg-red-700 text-white rounded-lg hover:bg-red-800 transition-colors"
+                      >
+                        <AlertTriangle className="h-4 w-4" />
+                        <div className="text-left">
+                          <div className="font-medium">Emergency Cleanup</div>
+                          <div className="text-xs opacity-90">Files older than 30 minutes</div>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Other Actions */}
+                  <div className="border-t pt-4 mt-6">
+                    <h5 className="font-medium mb-4">Other Actions</h5>
+                    <div className="flex flex-wrap gap-4">
+                      <button 
+                        onClick={loadDashboardData}
+                        className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+                      >
+                        <RefreshCw className="h-4 w-4" />
+                        Refresh All Data
+                      </button>
+                      <button 
+                        onClick={handleUpdateProcessingTimes}
+                        className="flex items-center gap-2 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors"
+                      >
+                        <Timer className="h-4 w-4" />
+                        Update Processing Times
+                      </button>
+                      <button 
+                        onClick={handleCreateTestJob}
+                        className="flex items-center gap-2 px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Create Test Job
+                      </button>
+                      <button 
+                        onClick={handleCheckDatabase}
+                        className="flex items-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors"
+                      >
+                        <Database className="h-4 w-4" />
+                        Check Database
+                      </button>
+                      <button 
+                        onClick={handleExportData}
+                        className="flex items-center gap-2 px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors"
+                      >
+                        <Archive className="h-4 w-4" />
+                        Export Data
+                      </button>
+                      <button 
+                        onClick={addTestNotifications}
+                        className="flex items-center gap-2 px-4 py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition-colors"
+                      >
+                        <Bell className="h-4 w-4" />
+                        Test Notifications
+                      </button>
+                    </div>
+                  </div>
+
+                  {cleanupResult && (
+                    <div className="mt-4 p-3 bg-muted rounded-lg">
+                      <p className="text-sm text-muted-foreground">{cleanupResult}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Job Details Modal */}
+      {showJobModal && selectedJob && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold">Job Details</h3>
+              <button
+                onClick={() => setShowJobModal(false)}
+                className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Job ID</label>
+                  <p className="text-sm text-gray-900 dark:text-gray-100 font-mono">{selectedJob.id}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Job Type</label>
+                  <p className="text-sm text-gray-900 dark:text-gray-100">{selectedJob.job_type}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Status</label>
+                  <div className="flex items-center gap-2">
+                    {getStatusIcon(selectedJob.status)}
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                      selectedJob.status === 'completed' 
+                        ? 'bg-green-100 text-green-700' 
+                        : selectedJob.status === 'failed'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-yellow-100 text-yellow-700'
+                    }`}>
+                      {selectedJob.status}
+                    </span>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Processing Time</label>
+                  <p className="text-sm text-gray-900 dark:text-gray-100">{formatProcessingTime(selectedJob.processing_time_ms, selectedJob.status)}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Created</label>
+                  <p className="text-sm text-gray-900 dark:text-gray-100">{new Date(selectedJob.created_at).toLocaleString()}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Updated</label>
+                  <p className="text-sm text-gray-900 dark:text-gray-100">{new Date(selectedJob.updated_at).toLocaleString()}</p>
+                </div>
+              </div>
+
+              {selectedJob.input_files && (
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Input Files</label>
+                  <div className="mt-1 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                    <pre className="text-xs text-gray-900 dark:text-gray-100 whitespace-pre-wrap">
+                      {JSON.stringify(selectedJob.input_files, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              )}
+
+              {selectedJob.output_files && (
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Output Files</label>
+                  <div className="mt-1 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                    <pre className="text-xs text-gray-900 dark:text-gray-100 whitespace-pre-wrap">
+                      {JSON.stringify(selectedJob.output_files, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              )}
+
+              {selectedJob.parameters && (
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Parameters</label>
+                  <div className="mt-1 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                    <pre className="text-xs text-gray-900 dark:text-gray-100 whitespace-pre-wrap">
+                      {JSON.stringify(selectedJob.parameters, null, 2)}
+                    </pre>
+                  </div>
+                </div>
+              )}
+
+              {selectedJob.error_message && (
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Error Message</label>
+                  <div className="mt-1 p-3 bg-red-50 dark:bg-red-900/20 rounded-lg">
+                    <p className="text-sm text-red-700 dark:text-red-400">{selectedJob.error_message}</p>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex justify-end gap-3 pt-4 border-t">
+                <button
+                  onClick={() => setShowJobModal(false)}
+                  className="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors"
+                >
+                  Close
+                </button>
+                <button
+                  onClick={() => handleDeleteJob(selectedJob)}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+                >
+                  Delete Job
+                </button>
+                {selectedJob.status === 'completed' && selectedJob.output_files && selectedJob.output_files.length > 0 && (
+                  <button
+                    onClick={() => handleDownloadJob(selectedJob)}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  >
+                    Download
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* File Details Modal */}
+      {showFileModal && selectedFile && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+          <div className="bg-white dark:bg-gray-800 rounded-lg p-6 max-w-2xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-semibold">File Details</h3>
+              <button
+                onClick={() => setShowFileModal(false)}
+                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">File Name</label>
+                  <p className="text-sm font-medium">{selectedFile.file_name}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">File Size</label>
+                  <p className="text-sm">{formatFileSize(selectedFile.file_size)}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">MIME Type</label>
+                  <p className="text-sm">{selectedFile.mime_type}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Tool Used</label>
+                  <p className="text-sm">{selectedFile.tool_used}</p>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Status</label>
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                    selectedFile.conversion_status === 'completed' 
+                      ? 'bg-green-100 text-green-700' 
+                      : selectedFile.conversion_status === 'failed'
+                      ? 'bg-red-100 text-red-700'
+                      : 'bg-yellow-100 text-yellow-700'
+                  }`}>
+                    {selectedFile.conversion_status}
+                  </span>
+                </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Created</label>
+                  <p className="text-sm">{new Date(selectedFile.created_at).toLocaleString()}</p>
+                </div>
+              </div>
+              
+              <div>
+                <label className="text-sm font-medium text-gray-600 dark:text-gray-400">File Path</label>
+                <p className="text-sm bg-gray-50 dark:bg-gray-700 p-2 rounded font-mono text-xs break-all">
+                  {selectedFile.file_path}
+                </p>
+              </div>
+              
+              {selectedFile.download_url && (
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Download URL</label>
+                  <p className="text-sm bg-gray-50 dark:bg-gray-700 p-2 rounded font-mono text-xs break-all">
+                    {selectedFile.download_url}
+                  </p>
+                </div>
+              )}
+              
+              {selectedFile.expires_at && (
+                <div>
+                  <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Expires</label>
+                  <p className="text-sm">{new Date(selectedFile.expires_at).toLocaleString()}</p>
+                </div>
+              )}
+            </div>
+            
+            <div className="flex items-center gap-2 mt-6 pt-4 border-t">
+              <button
+                onClick={() => handleDownloadFile(selectedFile)}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+              >
+                <Download className="h-4 w-4" />
+                Download File
+              </button>
+              <button
+                onClick={() => handleDeleteFile(selectedFile)}
+                className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
+              >
+                <Trash2 className="h-4 w-4" />
+                Delete File
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
