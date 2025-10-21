@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Environment Variables Test</title>
+</head>
+<body>
+    <h1>Environment Variables Test</h1>
+    <div id="results"></div>
+    
+    <script type="module">
+        // Test if environment variables are accessible
+        const results = document.getElementById('results');
+        
+        try {
+            // Check if we can access the environment variables
+            const convertApiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+            const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+            const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+            
+            results.innerHTML = `
+                <h2>Environment Variables Status:</h2>
+                <p><strong>ConvertAPI Secret:</strong> ${convertApiSecret ? '✅ Loaded' : '❌ Not loaded'}</p>
+                <p><strong>Supabase URL:</strong> ${supabaseUrl ? '✅ Loaded' : '❌ Not loaded'}</p>
+                <p><strong>Supabase Key:</strong> ${supabaseKey ? '✅ Loaded' : '❌ Not loaded'}</p>
+                <br>
+                <h3>Values:</h3>
+                <p><strong>ConvertAPI Secret:</strong> ${convertApiSecret || 'undefined'}</p>
+                <p><strong>Supabase URL:</strong> ${supabaseUrl || 'undefined'}</p>
+                <p><strong>Supabase Key:</strong> ${supabaseKey ? 'Present (hidden for security)' : 'undefined'}</p>
+            `;
+        } catch (error) {
+            results.innerHTML = `<p style="color: red;">Error: ${error.message}</p>`;
+        }
+    </script>
+</body>
+</html>

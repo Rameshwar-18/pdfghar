@@ -18,30 +18,32 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <Sonner />
-      <BrowserRouter>
-        <Routes>
-          <Route path="/" element={<Index />} />
-          <Route path="/pdf-to-jpg" element={<PDFToJPG />} />
-          <Route path="/jpg-to-pdf" element={<JPGToPDF />} />
-          <Route path="/word-to-pdf" element={<WordToPDF />} />
-          <Route path="/pdf-to-word" element={<PDFToWord />} />
-          <Route path="/ppt-to-pdf" element={<PPTToPDF />} />
-          <Route path="/pdf-to-ppt" element={<PDFToPPT />} />
-          <Route path="/excel-to-pdf" element={<ExcelToPDF />} />
-          <Route path="/pdf-to-excel" element={<PDFToExcel />} />
-          <Route path="/html-to-pdf" element={<HTMLToPDF />} />
-          <Route path="/pdf-to-pdfa" element={<PDFToPDFA />} />
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
-  </QueryClientProvider>
-);
+const App = () => {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <Sonner />
+        <BrowserRouter>
+          <Routes>
+            <Route path="/" element={<Index />} />
+            <Route path="/pdf-to-jpg" element={<PDFToJPG />} />
+            <Route path="/jpg-to-pdf" element={<JPGToPDF />} />
+            <Route path="/word-to-pdf" element={<WordToPDF />} />
+            <Route path="/pdf-to-word" element={<PDFToWord />} />
+            <Route path="/ppt-to-pdf" element={<PPTToPDF />} />
+            <Route path="/pdf-to-ppt" element={<PDFToPPT />} />
+            <Route path="/excel-to-pdf" element={<ExcelToPDF />} />
+            <Route path="/pdf-to-excel" element={<PDFToExcel />} />
+            <Route path="/html-to-pdf" element={<HTMLToPDF />} />
+            <Route path="/pdf-to-pdfa" element={<PDFToPDFA />} />
+            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+};
 
 export default App;

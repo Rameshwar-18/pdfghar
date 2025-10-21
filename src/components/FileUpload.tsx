@@ -22,8 +22,32 @@ export const FileUpload = ({
     onFilesSelected(acceptedFiles);
   }, [onFilesSelected]);
 
-  // Convert accept string to acceptedFileTypes format if provided
-  const fileTypes = acceptedFileTypes || (accept ? { [accept]: accept.split(',') } : { 'application/pdf': ['.pdf'] });
+  // Convert accept string to proper fileTypes format
+  const getFileTypes = () => {
+    if (acceptedFileTypes) return acceptedFileTypes;
+    
+    if (accept) {
+      // Handle different accept formats
+      if (accept.includes('application/pdf')) {
+        return { 'application/pdf': ['.pdf'] };
+      } else if (accept.includes('.docx')) {
+        return { 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'], 'application/msword': ['.doc'] };
+      } else if (accept.includes('.pptx')) {
+        return { 'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['.pptx'], 'application/vnd.ms-powerpoint': ['.ppt'] };
+      } else if (accept.includes('.xlsx')) {
+        return { 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': ['.xlsx'], 'application/vnd.ms-excel': ['.xls'] };
+      } else if (accept.includes('image/jpeg')) {
+        return { 'image/jpeg': ['.jpg', '.jpeg'] };
+      } else if (accept.includes('.html')) {
+        return { 'text/html': ['.html', '.htm'] };
+      }
+    }
+    
+    // Default to PDF
+    return { 'application/pdf': ['.pdf'] };
+  };
+
+  const fileTypes = getFileTypes();
 
   const { getRootProps, getInputProps, isDragActive, acceptedFiles } = useDropzone({
     onDrop,
@@ -42,7 +66,7 @@ export const FileUpload = ({
           isDragActive ? "border-primary bg-primary/10 scale-[1.02]" : "border-border"
         )}
       >
-        <input {...getInputProps()} />
+        <input {...getInputProps({ accept: accept || 'application/pdf' })} />
         <div className="flex flex-col items-center gap-4">
           <div className="p-4 rounded-full bg-primary/10">
             {isDragActive ? (
@@ -60,7 +84,12 @@ export const FileUpload = ({
                   Click to upload or drag and drop
                 </p>
                 <p className="text-sm text-muted-foreground">
-                  PDF files only • Up to {maxFiles} files • Max 10MB each
+                  {accept?.includes('.docx') ? 'Word documents (.docx, .doc)' :
+                   accept?.includes('.pptx') ? 'PowerPoint files (.pptx, .ppt)' :
+                   accept?.includes('.xlsx') ? 'Excel files (.xlsx, .xls)' :
+                   accept?.includes('image/jpeg') ? 'Image files (.jpg, .jpeg)' :
+                   accept?.includes('.html') ? 'HTML files (.html, .htm)' :
+                   'PDF files only'} • Up to {maxFiles} files • Max 10MB each
                 </p>
               </div>
             </>

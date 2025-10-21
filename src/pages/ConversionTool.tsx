@@ -6,6 +6,14 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { convertJPGToPDF, convertPDFToJPG, downloadFile, downloadMultipleFiles } from "@/lib/conversionUtils";
+import { databaseService } from "@/lib/databaseService";
+import html2pdf from 'html2pdf.js';
+
+declare global {
+  interface Window {
+    ConvertApi: any;
+  }
+}
 
 interface ConversionToolProps {
   title: string;
@@ -19,6 +27,17 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
 
+  // Function to get proper accept types for file upload
+  const getAcceptTypes = (format: string) => {
+    if (format.includes('pdf')) return 'application/pdf';
+    if (format.includes('docx') || format.includes('word')) return '.docx,.doc';
+    if (format.includes('pptx') || format.includes('powerpoint')) return '.pptx,.ppt';
+    if (format.includes('xlsx') || format.includes('excel')) return '.xlsx,.xls';
+    if (format.includes('jpg') || format.includes('jpeg')) return 'image/jpeg,image/jpg';
+    if (format.includes('html')) return '.html,.htm';
+    return format; // fallback to original format
+  };
+
   const handleConversion = async () => {
     if (files.length === 0) {
       toast({
@@ -30,31 +49,216 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
     }
 
     setIsProcessing(true);
-
     try {
-      // JPG to PDF conversion
-      if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) {
+      if (inputFormat.includes('pdf') && outputFormat === 'DOCX') {
+        // Create job in database
+        const jobId = await databaseService.createJob(
+          'pdf_to_docx',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
+        // Use ConvertAPI for real conversion
+        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        const convertApi = window.ConvertApi.auth({secret: apiSecret});
+        const params = convertApi.createParams();
+        params.add('File', files[0]);
+        params.add('StoreFile', true);
+        const result = await convertApi.convert('pdf', 'docx', params);
+        
+        if (result.files && result.files.length > 0) {
+          // Update job status
+          await databaseService.updateJobStatus(jobId, 'completed', result.files);
+          
+          const url = result.files[0].Url;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.files[0].FileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          toast({
+            title: "Success!",
+            description: `Converted PDF to Word document (DOCX)`,
+          });
+        } else {
+          await databaseService.updateJobStatus(jobId, 'failed', null, 'No files returned from API');
+          throw new Error("Conversion failed: No files returned from the API.");
+        }
+      } else if (inputFormat.includes('pdf') && outputFormat === 'PPT') {
+        // Use ConvertAPI for PDF to PowerPoint conversion
+        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        const convertApi = window.ConvertApi.auth({secret: apiSecret});
+        const params = convertApi.createParams();
+        params.add('File', files[0]);
+        params.add('StoreFile', true);
+        const result = await convertApi.convert('pdf', 'pptx', params);
+
+        if (result.files && result.files.length > 0) {
+          const url = result.files[0].Url;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.files[0].FileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          toast({
+            title: "Success!",
+            description: `Converted PDF to PowerPoint (PPTX)`,
+          });
+        } else {
+          throw new Error("Conversion failed: No files returned from the API.");
+        }
+      } else if (inputFormat.includes('pdf') && outputFormat === 'Excel') {
+        // Use ConvertAPI for PDF to Excel conversion
+        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        const convertApi = window.ConvertApi.auth({secret: apiSecret});
+        const params = convertApi.createParams();
+        params.add('File', files[0]);
+        params.add('StoreFile', true);
+        const result = await convertApi.convert('pdf', 'xlsx', params);
+
+        if (result.files && result.files.length > 0) {
+          const url = result.files[0].Url;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.files[0].FileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          toast({
+            title: "Success!",
+            description: `Converted PDF to Excel (XLSX)`,
+          });
+        } else {
+          throw new Error("Conversion failed: No files returned from the API.");
+        }
+      } else if (inputFormat.includes('docx') && outputFormat === 'PDF') {
+        // Use ConvertAPI for Word to PDF conversion
+        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        const convertApi = window.ConvertApi.auth({secret: apiSecret});
+        const params = convertApi.createParams();
+        params.add('File', files[0]);
+        params.add('StoreFile', true);
+        const result = await convertApi.convert('docx', 'pdf', params);
+
+        if (result.files && result.files.length > 0) {
+          const url = result.files[0].Url;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.files[0].FileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          toast({
+            title: "Success!",
+            description: `Converted Word document to PDF`,
+          });
+        } else {
+          throw new Error("Conversion failed: No files returned from the API.");
+        }
+      } else if (inputFormat.includes('pptx') && outputFormat === 'PDF') {
+        // Use ConvertAPI for PowerPoint to PDF conversion
+        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        const convertApi = window.ConvertApi.auth({secret: apiSecret});
+        const params = convertApi.createParams();
+        params.add('File', files[0]);
+        params.add('StoreFile', true);
+        const result = await convertApi.convert('pptx', 'pdf', params);
+
+        if (result.files && result.files.length > 0) {
+          const url = result.files[0].Url;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.files[0].FileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          toast({
+            title: "Success!",
+            description: `Converted PowerPoint to PDF`,
+          });
+        } else {
+          throw new Error("Conversion failed: No files returned from the API.");
+        }
+      } else if (inputFormat.includes('xlsx') && outputFormat === 'PDF') {
+        // Use ConvertAPI for Excel to PDF conversion
+        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        const convertApi = window.ConvertApi.auth({secret: apiSecret});
+        const params = convertApi.createParams();
+        params.add('File', files[0]);
+        params.add('StoreFile', true);
+        const result = await convertApi.convert('xlsx', 'pdf', params);
+
+        if (result.files && result.files.length > 0) {
+          const url = result.files[0].Url;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.files[0].FileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          toast({
+            title: "Success!",
+            description: `Converted Excel to PDF`,
+          });
+        } else {
+          throw new Error("Conversion failed: No files returned from the API.");
+        }
+      } else if (inputFormat.includes('html') && outputFormat === 'PDF') {
+        const element = files[0];
+        const opt = {
+          margin:       1,
+          filename:     'converted.pdf',
+          image:        { type: 'jpeg', quality: 0.98 },
+          html2canvas:  { scale: 2 },
+          jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+        };
+        html2pdf().from(element).set(opt).save();
+
+        toast({
+          title: "Success!",
+          description: `Converted file to PDF`,
+        });
+      } else if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) {
         const pdfBlob = await convertJPGToPDF(files);
         downloadFile(pdfBlob, 'converted.pdf');
         toast({
           title: "Success!",
           description: `Converted ${files.length} image(s) to PDF`,
         });
-      }
-      // PDF to JPG conversion
-      else if (inputFormat.includes('pdf') && outputFormat === 'JPG') {
+      } else if (inputFormat.includes('pdf') && outputFormat === 'JPG') {
         const imageBlobs = await convertPDFToJPG(files[0]);
         await downloadMultipleFiles(imageBlobs, 'converted');
         toast({
           title: "Success!",
           description: `Converted ${imageBlobs.length} page(s) to JPG`,
         });
-      }
-      // Other conversions (Word, Excel, PowerPoint, HTML)
-      else {
+      } else {
         toast({
           title: "Conversion not available",
-          description: `${title} conversion requires server-side processing. This feature is under development.`,
+          description: `${title} conversion requires additional processing libraries and backend support.`,
           variant: "destructive",
         });
       }
@@ -62,7 +266,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
       console.error('Conversion error:', error);
       toast({
         title: "Conversion failed",
-        description: "An error occurred during conversion. Please try again.",
+        description: error?.message || "An error occurred during conversion. Please try again.",
         variant: "destructive",
       });
     } finally {
@@ -71,7 +275,14 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
   };
 
   const canConvert = inputFormat.includes('jpg') || inputFormat.includes('jpeg') || 
-                    (inputFormat.includes('pdf') && outputFormat === 'JPG');
+    (inputFormat.includes('pdf') && outputFormat === 'JPG') ||
+    (inputFormat.includes('pdf') && outputFormat === 'DOCX') ||
+    (inputFormat.includes('pdf') && outputFormat === 'PPT') ||
+    (inputFormat.includes('pdf') && outputFormat === 'Excel') ||
+    (inputFormat.includes('docx') && outputFormat === 'PDF') ||
+    (inputFormat.includes('pptx') && outputFormat === 'PDF') ||
+    (inputFormat.includes('xlsx') && outputFormat === 'PDF') ||
+    (inputFormat.includes('html') && outputFormat === 'PDF');
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -98,7 +309,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
                 onFilesSelected={setFiles}
                 multiple={inputFormat.includes('jpg') || inputFormat.includes('jpeg')}
                 maxFiles={inputFormat.includes('jpg') || inputFormat.includes('jpeg') ? 10 : 1}
-                accept={inputFormat}
+                accept={getAcceptTypes(inputFormat)}
               />
 
               {files.length > 0 && (
@@ -117,7 +328,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
                       {isProcessing ? (
                         <>
                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Converting...
+                          Processing...
                         </>
                       ) : (
                         <>
@@ -129,8 +340,8 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
                   ) : (
                     <div className="p-4 bg-muted rounded-lg text-center">
                       <p className="text-sm text-muted-foreground">
-                        {title} conversion requires additional processing libraries and backend support.
-                        Currently available: JPG to PDF and PDF to JPG conversions.
+                        {title} conversion requires additional backend support.<br />
+                        Currently available: JPG to PDF, PDF to JPG, and PDF to WORD conversions.
                       </p>
                     </div>
                   )}

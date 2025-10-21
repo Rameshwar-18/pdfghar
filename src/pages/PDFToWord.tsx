@@ -5,7 +5,7 @@ const PDFToWord = () => {
     <ConversionTool
       title="PDF to WORD"
       description="Convert PDF to Word document"
-      inputFormat=".pdf"
+      inputFormat="application/pdf"
       outputFormat="DOCX"
     />
   );

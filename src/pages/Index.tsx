@@ -4,7 +4,7 @@ import { ToolCard } from "@/components/ToolCard";
 import { FileImage, FileType, Image, FileText, Lock, Shrink, FileEdit } from "lucide-react";
 
 const Index = () => {
-  const tools = [
+  const convertToPdf = [
     {
       title: "JPG to PDF",
       description: "Convert JPG images to PDF",
@@ -40,6 +40,9 @@ const Index = () => {
       to: "/html-to-pdf",
       color: "linear-gradient(135deg, hsl(25 90% 60%), hsl(45 90% 70%))",
     },
+  ];
+
+  const convertFromPdf = [
     {
       title: "PDF to JPG",
       description: "Convert PDF pages to JPG images",
@@ -77,6 +80,7 @@ const Index = () => {
     },
   ];
 
+
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
@@ -86,20 +90,51 @@ const Index = () => {
         <div className="container mx-auto px-4">
           <div className="text-center mb-16">
             <h2 className="text-3xl md:text-4xl font-bold mb-4">
-              All PDF Tools
+              PDF Conversion Tools
             </h2>
             <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              Professional PDF tools at your fingertips
+              Convert files to and from PDF format
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
-            {tools.map((tool) => (
-              <ToolCard key={tool.title} {...tool} />
-            ))}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 max-w-7xl mx-auto">
+            {/* Convert TO PDF Column */}
+            <div className="space-y-6">
+              <div className="text-center mb-8">
+                <h3 className="text-2xl font-bold mb-2 text-primary">
+                  CONVERT TO PDF
+                </h3>
+                <p className="text-muted-foreground">
+                  Convert various file formats to PDF
+                </p>
+              </div>
+              <div className="space-y-4">
+                {convertToPdf.map((tool) => (
+                  <ToolCard key={tool.title} {...tool} />
+                ))}
+              </div>
+            </div>
+
+            {/* Convert FROM PDF Column */}
+            <div className="space-y-6">
+              <div className="text-center mb-8">
+                <h3 className="text-2xl font-bold mb-2 text-primary">
+                  CONVERT FROM PDF
+                </h3>
+                <p className="text-muted-foreground">
+                  Convert PDF files to other formats
+                </p>
+              </div>
+              <div className="space-y-4">
+                {convertFromPdf.map((tool) => (
+                  <ToolCard key={tool.title} {...tool} />
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </section>
+
 
       <section className="py-20 gradient-hero">
         <div className="container mx-auto px-4 text-center">

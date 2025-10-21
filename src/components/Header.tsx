@@ -1,7 +1,41 @@
-import { FileText } from "lucide-react";
+import { FileText, Sun, Moon } from "lucide-react";
 import { Link } from "react-router-dom";
+import { useState, useEffect } from "react";
 
 export const Header = () => {
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    // Check for saved theme preference or default to light mode
+    const savedTheme = localStorage.getItem('theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    
+    if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+      setIsDark(true);
+      document.documentElement.classList.add('dark');
+    }
+  }, []);
+
+  const toggleTheme = () => {
+    const newTheme = !isDark;
+    setIsDark(newTheme);
+    
+    if (newTheme) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('theme', 'light');
+    }
+  };
+
+  const scrollToTools = () => {
+    const toolsSection = document.getElementById('tools');
+    if (toolsSection) {
+      toolsSection.scrollIntoView({ behavior: 'smooth' });
+    }
+  };
+
   return (
     <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
       <div className="container mx-auto px-4 py-4">
@@ -14,14 +48,32 @@ export const Header = () => {
               PDFTools
             </span>
           </Link>
-          <nav className="hidden md:flex items-center gap-6">
-            <Link to="/" className="text-muted-foreground hover:text-foreground transition-smooth">
-              All Tools
-            </Link>
-            <Link to="/" className="text-muted-foreground hover:text-foreground transition-smooth">
-              About
-            </Link>
-          </nav>
+          <div className="flex items-center gap-4">
+            <nav className="hidden md:flex items-center gap-6">
+              <button 
+                onClick={scrollToTools}
+                className="text-muted-foreground hover:text-foreground transition-smooth cursor-pointer"
+              >
+                Convert PDF
+              </button>
+              <Link to="/" className="text-muted-foreground hover:text-foreground transition-smooth">
+                About
+              </Link>
+            </nav>
+            
+            {/* Theme Toggle Button */}
+            <button
+              onClick={toggleTheme}
+              className="p-2 rounded-lg bg-muted hover:bg-muted/80 transition-smooth group"
+              aria-label="Toggle theme"
+            >
+              {isDark ? (
+                <Sun className="h-5 w-5 text-yellow-500 group-hover:scale-110 transition-smooth" />
+              ) : (
+                <Moon className="h-5 w-5 text-slate-600 group-hover:scale-110 transition-smooth" />
+              )}
+            </button>
+          </div>
         </div>
       </div>
     </header>
