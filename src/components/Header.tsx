@@ -1,9 +1,10 @@
-import { FileText, Sun, Moon } from "lucide-react";
+import { FileText, Sun, Moon, Menu, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useState, useEffect } from "react";
 
 export const Header = () => {
   const [isDark, setIsDark] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     // Check for saved theme preference or default to light mode
@@ -56,6 +57,7 @@ export const Header = () => {
             </span>
           </Link>
           <div className="flex items-center gap-4">
+            {/* Desktop Navigation */}
             <nav className="hidden md:flex items-center gap-6">
               <button 
                 onClick={scrollToTools}
@@ -65,9 +67,6 @@ export const Header = () => {
               </button>
               <Link to="/about" className="text-muted-foreground hover:text-foreground transition-smooth">
                 About
-              </Link>
-              <Link to="/admin" className="text-muted-foreground hover:text-foreground transition-smooth">
-                Admin
               </Link>
             </nav>
             
@@ -83,8 +82,47 @@ export const Header = () => {
                 <Moon className="h-5 w-5 text-slate-600 group-hover:scale-110 transition-smooth" />
               )}
             </button>
+
+            {/* Mobile Menu Button */}
+            <button
+              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+              className="md:hidden p-2 rounded-lg bg-muted hover:bg-muted/80 transition-smooth"
+              aria-label="Toggle mobile menu"
+            >
+              {isMobileMenuOpen ? (
+                <X className="h-5 w-5" />
+              ) : (
+                <Menu className="h-5 w-5" />
+              )}
+            </button>
           </div>
         </div>
+        
+        {/* Mobile Menu */}
+        {isMobileMenuOpen && (
+          <div className="md:hidden border-t bg-card/50 backdrop-blur-sm">
+            <div className="container mx-auto px-4 py-4">
+              <nav className="flex flex-col gap-4">
+                <button 
+                  onClick={() => {
+                    scrollToTools();
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="text-left text-muted-foreground hover:text-foreground transition-smooth cursor-pointer py-2"
+                >
+                  Convert PDF
+                </button>
+                <Link 
+                  to="/about" 
+                  className="text-muted-foreground hover:text-foreground transition-smooth py-2"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                >
+                  About
+                </Link>
+              </nav>
+            </div>
+          </div>
+        )}
       </div>
     </header>
   );

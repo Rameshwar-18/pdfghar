@@ -177,7 +177,7 @@ const Index = () => {
       <footer className="border-t py-12 bg-card">
         <div className="container mx-auto px-4">
           <div className="text-center text-muted-foreground">
-            <p className="mb-2">© 2024 PDFTools. All rights reserved.</p>
+            <p className="mb-2">© 2025 PDFTools. All rights reserved.</p>
             <p className="text-sm">Free online PDF tools for everyone</p>
           </div>
         </div>

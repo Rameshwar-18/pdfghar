@@ -103,7 +103,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
           await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
           throw new Error("Conversion failed: No files returned from the API.");
         }
-      } else if (inputFormat.includes('pdf') && outputFormat === 'PPT') {
+      } else if (inputFormat.includes('pdf') && outputFormat === 'PPTX') {
         // Create job in database
         jobId = await databaseService.createJob(
           'pdf_to_pptx',
@@ -128,11 +128,20 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
 
         // Use ConvertAPI for PDF to PowerPoint conversion
         const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        console.log('PDF to PPTX conversion started with API secret:', apiSecret ? 'Present' : 'Missing');
+        
+        if (!apiSecret) {
+          throw new Error('ConvertAPI secret is not configured');
+        }
+        
         const convertApi = window.ConvertApi.auth({secret: apiSecret});
         const params = convertApi.createParams();
         params.add('File', files[0]);
         params.add('StoreFile', true);
+        
+        console.log('Converting PDF to PPTX...');
         const result = await convertApi.convert('pdf', 'pptx', params);
+        console.log('Conversion result:', result);
 
         if (result.files && result.files.length > 0) {
           // Update job status with processing time
@@ -154,7 +163,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
           await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
           throw new Error("Conversion failed: No files returned from the API.");
         }
-      } else if (inputFormat.includes('pdf') && outputFormat === 'Excel') {
+      } else if (inputFormat.includes('pdf') && outputFormat === 'XLSX') {
         // Create job in database
         jobId = await databaseService.createJob(
           'pdf_to_xlsx',
@@ -179,11 +188,20 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
 
         // Use ConvertAPI for PDF to Excel conversion
         const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        console.log('PDF to XLSX conversion started with API secret:', apiSecret ? 'Present' : 'Missing');
+        
+        if (!apiSecret) {
+          throw new Error('ConvertAPI secret is not configured');
+        }
+        
         const convertApi = window.ConvertApi.auth({secret: apiSecret});
         const params = convertApi.createParams();
         params.add('File', files[0]);
         params.add('StoreFile', true);
+        
+        console.log('Converting PDF to XLSX...');
         const result = await convertApi.convert('pdf', 'xlsx', params);
+        console.log('Conversion result:', result);
 
         if (result.files && result.files.length > 0) {
           // Update job status with processing time
@@ -200,6 +218,66 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
           toast({
             title: "Success!",
             description: `Converted PDF to Excel (XLSX)`,
+          });
+        } else {
+          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
+          throw new Error("Conversion failed: No files returned from the API.");
+        }
+      } else if (inputFormat.includes('pdf') && outputFormat === 'PDF/A') {
+        // Create job in database
+        jobId = await databaseService.createJob(
+          'pdf_to_pdfa',
+          [{
+            name: files[0].name,
+            path: '',
+            size: files[0].size,
+            mimeType: files[0].type
+          }]
+        );
+
+        // Upload file to Supabase Storage
+        const filePath = await databaseService.uploadFile(files[0], jobId);
+        
+        // Record file upload
+        await databaseService.recordFileUpload(
+          files[0].name,
+          filePath,
+          files[0].size,
+          files[0].type
+        );
+
+        // Use ConvertAPI for PDF to PDF/A conversion
+        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
+        console.log('PDF to PDF/A conversion started with API secret:', apiSecret ? 'Present' : 'Missing');
+        
+        if (!apiSecret) {
+          throw new Error('ConvertAPI secret is not configured');
+        }
+        
+        const convertApi = window.ConvertApi.auth({secret: apiSecret});
+        const params = convertApi.createParams();
+        params.add('File', files[0]);
+        params.add('StoreFile', true);
+        
+        console.log('Converting PDF to PDF/A...');
+        const result = await convertApi.convert('pdf', 'pdfa', params);
+        console.log('Conversion result:', result);
+
+        if (result.files && result.files.length > 0) {
+          // Update job status with processing time
+          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
+          
+          const url = result.files[0].Url;
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = result.files[0].FileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+
+          toast({
+            title: "Success!",
+            description: `Converted PDF to PDF/A`,
           });
         } else {
           await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
@@ -508,8 +586,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
   const canConvert = inputFormat.includes('jpg') || inputFormat.includes('jpeg') || 
     (inputFormat.includes('pdf') && outputFormat === 'JPG') ||
     (inputFormat.includes('pdf') && outputFormat === 'DOCX') ||
-    (inputFormat.includes('pdf') && outputFormat === 'PPT') ||
-    (inputFormat.includes('pdf') && outputFormat === 'Excel') ||
+    (inputFormat.includes('pdf') && outputFormat === 'PPTX') ||
+    (inputFormat.includes('pdf') && outputFormat === 'XLSX') ||
+    (inputFormat.includes('pdf') && outputFormat === 'PDF/A') ||
     (inputFormat.includes('docx') && outputFormat === 'PDF') ||
     (inputFormat.includes('pptx') && outputFormat === 'PDF') ||
     (inputFormat.includes('xlsx') && outputFormat === 'PDF') ||
