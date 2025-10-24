@@ -199,12 +199,27 @@ export class DatabaseService {
 
   // Get download URL for file
   async getDownloadUrl(filePath: string): Promise<string> {
-    const { data } = await supabase.storage
+    // Validate filePath
+    if (!filePath || typeof filePath !== 'string') {
+      throw new Error('Invalid file path provided')
+    }
+
+    // Clean the file path - remove any leading slashes or invalid characters
+    const cleanPath = filePath.replace(/^\/+/, '').replace(/\\/g, '/')
+    
+    console.log('Creating signed URL for path:', cleanPath)
+
+    const { data, error } = await supabase.storage
       .from('pdf-files')
-      .createSignedUrl(filePath, 3600) // 1 hour expiry
+      .createSignedUrl(cleanPath, 3600) // 1 hour expiry
+
+    if (error) {
+      console.error('Error creating signed URL:', error)
+      throw new Error(`Failed to generate download URL: ${error.message}`)
+    }
 
     if (!data?.signedUrl) {
-      throw new Error('Failed to generate download URL')
+      throw new Error('Failed to generate download URL - no signed URL returned')
     }
 
     return data.signedUrl

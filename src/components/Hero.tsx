@@ -32,7 +32,7 @@ export const Hero = () => {
             </Button>
           </div>
           
-          <div className="pt-8 flex items-center justify-center gap-8 text-sm text-muted-foreground">
+          <div className="pt-8 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8 text-sm text-muted-foreground">
             <div className="flex items-center gap-2">
               <div className="h-2 w-2 rounded-full bg-primary animate-pulse" />
               100% Free

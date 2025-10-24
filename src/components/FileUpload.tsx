@@ -61,7 +61,7 @@ export const FileUpload = ({
       <div
         {...getRootProps()}
         className={cn(
-          "border-2 border-dashed rounded-lg p-12 text-center cursor-pointer transition-smooth",
+          "border-2 border-dashed rounded-lg p-6 md:p-12 text-center cursor-pointer transition-smooth",
           "hover:border-primary hover:bg-primary/5",
           isDragActive ? "border-primary bg-primary/10 scale-[1.02]" : "border-border"
         )}

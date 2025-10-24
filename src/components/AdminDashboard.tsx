@@ -480,25 +480,56 @@ export const AdminDashboard = () => {
       console.log('Downloading job:', job);
       console.log('Job output files:', job.output_files);
       
-      if (job.output_files && job.output_files.length > 0) {
-        // Get download URL for the first output file
-        const downloadUrl = await databaseService.getDownloadUrl(job.output_files[0].path);
-        console.log('Download URL generated:', downloadUrl);
+      if (!job.output_files || !Array.isArray(job.output_files) || job.output_files.length === 0) {
+        console.log('No output files available');
+        setCleanupResult('No output files available for download');
+        alert('No output files available for download');
+        return;
+      }
+
+      const outputFile = job.output_files[0];
+      
+      // Check if the output file has a direct URL (from ConvertAPI)
+      if (outputFile.Url) {
+        console.log('Using direct URL from ConvertAPI:', outputFile.Url);
         
         // Create download link and trigger download
         const link = document.createElement('a');
-        link.href = downloadUrl;
-        link.download = job.output_files[0].name || 'converted-file';
+        link.href = outputFile.Url;
+        link.download = outputFile.FileName || 'converted-file';
+        link.target = '_blank'; // Open in new tab as fallback
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
         
-        setCleanupResult(`Download started: ${job.output_files[0].name || 'converted-file'}`);
-      } else {
-        console.log('No output files available');
-        setCleanupResult('No output files available for download');
-        alert('No output files available for download');
+        setCleanupResult(`Download started: ${outputFile.FileName || 'converted-file'}`);
+        return;
       }
+      
+      // Check if the output file has a path (stored in Supabase)
+      if (!outputFile.path) {
+        console.log('Output file missing both URL and path properties');
+        setCleanupResult('Output file missing download information');
+        alert('Output file missing download information');
+        return;
+      }
+
+      console.log('Attempting to download file from Supabase:', outputFile.path);
+      
+      // Get download URL for the first output file
+      const downloadUrl = await databaseService.getDownloadUrl(outputFile.path);
+      console.log('Download URL generated:', downloadUrl);
+      
+      // Create download link and trigger download
+      const link = document.createElement('a');
+      link.href = downloadUrl;
+      link.download = outputFile.name || outputFile.fileName || 'converted-file';
+      link.target = '_blank'; // Open in new tab as fallback
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      
+      setCleanupResult(`Download started: ${outputFile.name || outputFile.fileName || 'converted-file'}`);
     } catch (error) {
       console.error('Error downloading file:', error);
       setCleanupResult(`Download failed: ${error.message}`);
@@ -925,7 +956,7 @@ export const AdminDashboard = () => {
       {/* Modern Header */}
       <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
         <div className="container mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
               <button
                 onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
@@ -938,29 +969,29 @@ export const AdminDashboard = () => {
                   <Monitor className="h-6 w-6" />
                 </div>
                 <div>
-                  <h1 className="text-2xl font-bold">Admin Dashboard</h1>
-                  <p className="text-blue-100 text-sm">Real-time system monitoring</p>
+                  <h1 className="text-lg sm:text-2xl font-bold">Admin Dashboard</h1>
+                  <p className="text-blue-100 text-xs sm:text-sm">Real-time system monitoring</p>
                 </div>
               </div>
             </div>
             
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
               {/* System Status */}
-              <div className="flex items-center gap-2 bg-white/10 px-3 py-2 rounded-lg">
+              <div className="flex items-center gap-2 bg-white/10 px-2 sm:px-3 py-2 rounded-lg">
                 <div className={`w-2 h-2 rounded-full ${
                   systemHealth.status === 'healthy' && databaseHealth.connected ? 'bg-green-400' : 'bg-red-400'
                 } animate-pulse`}></div>
-                <span className="text-sm font-medium">
+                <span className="text-xs sm:text-sm font-medium">
                   {systemHealth.status === 'healthy' && databaseHealth.connected ? 'All Systems Operational' : 'System Issues Detected'}
                 </span>
               </div>
 
               {/* Database Health */}
-              <div className="flex items-center gap-2 bg-white/10 px-3 py-2 rounded-lg">
+              <div className="flex items-center gap-2 bg-white/10 px-2 sm:px-3 py-2 rounded-lg">
                 <div className={`w-2 h-2 rounded-full ${
                   databaseHealth.connected ? 'bg-green-400' : 'bg-red-400'
                 }`}></div>
-                <span className="text-sm font-medium">
+                <span className="text-xs sm:text-sm font-medium">
                   DB: {databaseHealth.connected ? 'Connected' : 'Disconnected'} ({databaseHealth.responseTime}ms)
                 </span>
               </div>
@@ -981,7 +1012,7 @@ export const AdminDashboard = () => {
                 
                 {/* Notification Dropdown */}
                 {showNotifications && (
-                  <div className="notification-dropdown absolute right-0 top-12 w-80 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 z-50">
+                  <div className="notification-dropdown absolute right-0 top-12 w-72 sm:w-80 bg-white dark:bg-gray-800 rounded-lg shadow-xl border border-gray-200 dark:border-gray-700 z-50">
                     <div className="p-4 border-b border-gray-200 dark:border-gray-700">
                       <div className="flex items-center justify-between">
                         <h3 className="font-semibold text-gray-900 dark:text-gray-100">Notifications</h3>
@@ -1101,8 +1132,8 @@ export const AdminDashboard = () => {
       {/* Modern Navigation */}
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 shadow-sm">
         <div className="container mx-auto px-4">
-          <div className="flex items-center justify-between">
-            <div className="flex space-x-1">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex flex-wrap gap-1 sm:space-x-1">
               {[
                 { id: 'overview', label: 'Overview', icon: BarChart3, count: jobStats.total },
                 { id: 'jobs', label: 'Jobs', icon: Database, count: jobs.length },
@@ -1112,7 +1143,7 @@ export const AdminDashboard = () => {
                 <button
                   key={tab.id}
                   onClick={() => setSelectedTab(tab.id as any)}
-                   className={`flex items-center gap-2 px-4 py-3 border-b-2 transition-all duration-200 ${
+                   className={`flex items-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 sm:py-3 border-b-2 transition-all duration-200 text-sm sm:text-base ${
                      selectedTab === tab.id
                        ? 'border-blue-500 text-blue-600 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-400'
                        : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700'
@@ -1134,13 +1165,13 @@ export const AdminDashboard = () => {
             </div>
 
             {/* Time Range Selector */}
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4">
               <div className="flex items-center gap-2">
                 <Calendar className="h-4 w-4 text-gray-500" />
                  <select
                    value={selectedTimeRange}
                    onChange={(e) => setSelectedTimeRange(e.target.value as any)}
-                   className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                   className="px-2 sm:px-3 py-1 sm:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm sm:text-base"
                  >
                   <option value="1h">Last Hour</option>
                   <option value="24h">Last 24 Hours</option>
@@ -1150,7 +1181,7 @@ export const AdminDashboard = () => {
               </div>
 
                {/* Real-time Indicators */}
-               <div className="flex items-center gap-4 text-sm text-gray-600 dark:text-gray-400">
+               <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs sm:text-sm text-gray-600 dark:text-gray-400">
                  <div className="flex items-center gap-1">
                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
                    <span>Live</span>
@@ -1300,26 +1331,26 @@ export const AdminDashboard = () => {
           <div className="space-y-6">
             {/* Jobs Management */}
              <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
-              <div className="flex items-center justify-between mb-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
                  <div>
-                   <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Job Management</h3>
-                   <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">Monitor and manage conversion jobs</p>
+                   <h3 className="text-lg sm:text-xl font-semibold text-gray-900 dark:text-gray-100">Job Management</h3>
+                   <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-400 mt-1">Monitor and manage conversion jobs</p>
                  </div>
-                <div className="flex items-center gap-4">
-                  <div className="relative">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+                  <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400 dark:text-gray-500" />
                     <input
                       type="text"
                       placeholder="Search jobs..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400"
+                      className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 placeholder-gray-500 dark:placeholder-gray-400"
                     />
                   </div>
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value as any)}
-                    className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                    className="w-full sm:w-auto px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                   >
                     <option value="all">All Status</option>
                     <option value="pending">Pending</option>
@@ -1480,23 +1511,23 @@ export const AdminDashboard = () => {
           <div className="space-y-6">
             {/* Files Management */}
             <div className="bg-card p-6 rounded-lg border">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-xl font-semibold">File Management</h3>
-                <div className="flex items-center gap-4">
-                  <div className="relative">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-6 gap-4">
+                <h3 className="text-lg sm:text-xl font-semibold">File Management</h3>
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4">
+                  <div className="relative flex-1">
                     <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                     <input
                       type="text"
                       placeholder="Search files..."
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
-                      className="pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                      className="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value as any)}
-                    className="px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                    className="w-full sm:w-auto px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                   >
                     <option value="all">All Status</option>
                     <option value="pending">Pending</option>
@@ -1812,7 +1843,7 @@ export const AdminDashboard = () => {
             </div>
             
             <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-sm font-medium text-gray-600 dark:text-gray-400">Job ID</label>
                   <p className="text-sm text-gray-900 dark:text-gray-100 font-mono">{selectedJob.id}</p>
