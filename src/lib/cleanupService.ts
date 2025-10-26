@@ -1,4 +1,5 @@
 import { databaseService } from './databaseService';
+import { fileExpirationService } from './fileExpirationService';
 
 export class CleanupService {
   private static instance: CleanupService;
@@ -24,10 +25,13 @@ export class CleanupService {
     this.isRunning = true;
     console.log(`Starting auto cleanup service (every ${intervalMinutes} minutes)`);
 
+    // Don't automatically start file expiration service - let it be controlled separately
+    // fileExpirationService.startExpirationCleanup(30);
+
     // Run cleanup immediately
     this.performCleanup();
 
-    // Set up interval
+    // Set up interval for storage-based cleanup
     this.cleanupInterval = setInterval(() => {
       this.performCleanup();
     }, intervalMinutes * 60 * 1000);
@@ -39,6 +43,10 @@ export class CleanupService {
       clearInterval(this.cleanupInterval);
       this.cleanupInterval = null;
     }
+    
+    // Don't automatically stop the file expiration service - let it be controlled separately
+    // fileExpirationService.stopExpirationCleanup();
+    
     this.isRunning = false;
     console.log('Auto cleanup service stopped');
   }
@@ -111,11 +119,45 @@ export class CleanupService {
   getStatus(): {
     isRunning: boolean;
     intervalMinutes?: number;
+    expirationService: {
+      isRunning: boolean;
+      intervalSeconds?: number;
+      expirationTimeMs: number;
+    };
   } {
     return {
       isRunning: this.isRunning,
-      intervalMinutes: this.cleanupInterval ? 30 : undefined
+      intervalMinutes: this.cleanupInterval ? 30 : undefined,
+      expirationService: fileExpirationService.getStatus()
     };
+  }
+
+  // Get comprehensive cleanup statistics
+  async getCleanupStats(): Promise<{
+    storageStats: {
+      totalFiles: number;
+      totalSize: number;
+      averageFileSize: number;
+    };
+    expirationStats: {
+      totalFiles: number;
+      expiredFiles: number;
+      filesAboutToExpire: number;
+      totalStorageUsed: number;
+    };
+  }> {
+    try {
+      const storageStats = await databaseService.getStorageStats();
+      const expirationStats = await fileExpirationService.getExpirationStats();
+      
+      return {
+        storageStats,
+        expirationStats
+      };
+    } catch (error) {
+      console.error('Error getting cleanup stats:', error);
+      throw error;
+    }
   }
 
   // Emergency cleanup - remove all files older than 30 minutes

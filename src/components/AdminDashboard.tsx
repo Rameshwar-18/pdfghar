@@ -12,53 +12,29 @@ import {
   BarChart3,
   Settings,
   Download,
-  Upload,
   Activity,
   TrendingUp,
-  Users,
-  Shield,
-  Zap,
-  Filter,
   Search,
   Calendar,
   Eye,
-  EyeOff,
   Play,
   Pause,
-  RotateCcw,
   Archive,
   AlertTriangle,
-  Info,
   Monitor,
-  Globe,
-  Cloud,
-  Lock,
-  Unlock,
   Bell,
-  BellOff,
   Maximize,
   Minimize,
-  MoreHorizontal,
   ChevronDown,
   ChevronUp,
-  ExternalLink,
-  Copy,
-  Edit,
-  Save,
   X,
   Plus,
-  Minus,
-  ArrowUp,
-  ArrowDown,
-  Target,
-  Gauge,
-  Timer,
-  Battery,
-  Wifi,
-  WifiOff
+  Timer
 } from 'lucide-react';
 import { databaseService, ConversionJob, FileMetadata } from '@/lib/databaseService';
 import { cleanupService } from '@/lib/cleanupService';
+import { fileExpirationService } from '@/lib/fileExpirationService';
+import { FileExpirationTest } from './FileExpirationTest';
 import { supabase } from '@/lib/supabase';
 
 export const AdminDashboard = () => {
@@ -82,7 +58,6 @@ export const AdminDashboard = () => {
   const [selectedTab, setSelectedTab] = useState<'overview' | 'jobs' | 'files' | 'settings'>('overview');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'failed'>('all');
-  const [dateRange, setDateRange] = useState<'today' | 'week' | 'month' | 'all'>('week');
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [systemHealth, setSystemHealth] = useState({
@@ -101,6 +76,10 @@ export const AdminDashboard = () => {
     lastRun: null as string | null,
     filesDeleted: 0
   });
+  const [fileExpirationStatus, setFileExpirationStatus] = useState({
+    isRunning: false,
+    lastRun: null as string | null
+  });
   
   // Modern admin features
   const [notifications, setNotifications] = useState<any[]>([]);
@@ -113,7 +92,6 @@ export const AdminDashboard = () => {
   });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [selectedTimeRange, setSelectedTimeRange] = useState<'1h' | '24h' | '7d' | '30d'>('24h');
-  const [alerts, setAlerts] = useState<any[]>([]);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedJob, setSelectedJob] = useState<ConversionJob | null>(null);
   const [showJobModal, setShowJobModal] = useState(false);
@@ -126,6 +104,68 @@ export const AdminDashboard = () => {
     lastCheck: new Date().toISOString(),
     responseTime: 0
   });
+
+  // Load persistent settings from localStorage on component mount
+  useEffect(() => {
+    // Load all persistent settings
+    const savedSelectedTab = localStorage.getItem('adminSelectedTab') as 'overview' | 'jobs' | 'files' | 'settings' || 'overview';
+    const savedSearchTerm = localStorage.getItem('adminSearchTerm') || '';
+    const savedStatusFilter = localStorage.getItem('adminStatusFilter') as 'all' | 'pending' | 'completed' | 'failed' || 'all';
+    const savedAutoRefresh = localStorage.getItem('adminAutoRefresh') === 'true';
+    const savedShowAdvanced = localStorage.getItem('adminShowAdvanced') === 'true';
+    const savedSidebarCollapsed = localStorage.getItem('adminSidebarCollapsed') === 'true';
+    const savedSelectedTimeRange = localStorage.getItem('adminSelectedTimeRange') as '1h' | '24h' | '7d' | '30d' || '24h';
+    const savedShowNotifications = localStorage.getItem('adminShowNotifications') === 'true';
+    const savedIsFullscreen = localStorage.getItem('adminIsFullscreen') === 'true';
+
+    // Set all saved states
+    setSelectedTab(savedSelectedTab);
+    setSearchTerm(savedSearchTerm);
+    setStatusFilter(savedStatusFilter);
+    setAutoRefresh(savedAutoRefresh);
+    setShowAdvanced(savedShowAdvanced);
+    setSidebarCollapsed(savedSidebarCollapsed);
+    setSelectedTimeRange(savedSelectedTimeRange);
+    setShowNotifications(savedShowNotifications);
+    setIsFullscreen(savedIsFullscreen);
+  }, []);
+
+  // Save settings to localStorage whenever they change
+  useEffect(() => {
+    localStorage.setItem('adminSelectedTab', selectedTab);
+  }, [selectedTab]);
+
+  useEffect(() => {
+    localStorage.setItem('adminSearchTerm', searchTerm);
+  }, [searchTerm]);
+
+  useEffect(() => {
+    localStorage.setItem('adminStatusFilter', statusFilter);
+  }, [statusFilter]);
+
+  useEffect(() => {
+    localStorage.setItem('adminAutoRefresh', autoRefresh.toString());
+  }, [autoRefresh]);
+
+  useEffect(() => {
+    localStorage.setItem('adminShowAdvanced', showAdvanced.toString());
+  }, [showAdvanced]);
+
+  useEffect(() => {
+    localStorage.setItem('adminSidebarCollapsed', sidebarCollapsed.toString());
+  }, [sidebarCollapsed]);
+
+  useEffect(() => {
+    localStorage.setItem('adminSelectedTimeRange', selectedTimeRange);
+  }, [selectedTimeRange]);
+
+  useEffect(() => {
+    localStorage.setItem('adminShowNotifications', showNotifications.toString());
+  }, [showNotifications]);
+
+  useEffect(() => {
+    localStorage.setItem('adminIsFullscreen', isFullscreen.toString());
+  }, [isFullscreen]);
 
 
   useEffect(() => {
@@ -394,12 +434,21 @@ export const AdminDashboard = () => {
         lastCleanup: storageCheck.filesDeleted > 0 ? new Date().toISOString() : null
       });
 
-      // Update cleanup status
-      const cleanupServiceStatus = cleanupService.getStatus();
+      // Restore service states from localStorage instead of always starting them
+      const savedFileExpirationState = localStorage.getItem('fileExpirationServiceRunning');
+      const savedAutoCleanupState = localStorage.getItem('autoCleanupServiceRunning');
+      
+      // Update cleanup status based on saved state
       setCleanupStatus({
-        isRunning: cleanupServiceStatus.isRunning,
-        lastRun: cleanupServiceStatus.isRunning ? new Date().toISOString() : null,
+        isRunning: savedAutoCleanupState === 'true',
+        lastRun: savedAutoCleanupState === 'true' ? new Date().toISOString() : null,
         filesDeleted: storageCheck.filesDeleted
+      });
+      
+      // Update file expiration status based on saved state
+      setFileExpirationStatus({
+        isRunning: savedFileExpirationState === 'true',
+        lastRun: savedFileExpirationState === 'true' ? new Date().toISOString() : null
       });
     } catch (error) {
       console.error('Error loading dashboard data:', error);
@@ -442,13 +491,28 @@ export const AdminDashboard = () => {
     }
   };
 
+
   const toggleAutoCleanup = () => {
     if (cleanupStatus.isRunning) {
       cleanupService.stopAutoCleanup();
       setCleanupStatus(prev => ({ ...prev, isRunning: false }));
+      localStorage.setItem('autoCleanupServiceRunning', 'false');
     } else {
       cleanupService.startAutoCleanup(30); // Every 30 minutes
       setCleanupStatus(prev => ({ ...prev, isRunning: true }));
+      localStorage.setItem('autoCleanupServiceRunning', 'true');
+    }
+  };
+
+  const toggleFileExpirationService = () => {
+    if (fileExpirationStatus.isRunning) {
+      fileExpirationService.stopExpirationCleanup();
+      setFileExpirationStatus(prev => ({ ...prev, isRunning: false }));
+      localStorage.setItem('fileExpirationServiceRunning', 'false');
+    } else {
+      fileExpirationService.startExpirationCleanup(30); // Every 30 seconds
+      setFileExpirationStatus(prev => ({ ...prev, isRunning: true }));
+      localStorage.setItem('fileExpirationServiceRunning', 'true');
     }
   };
 
@@ -1677,6 +1741,146 @@ export const AdminDashboard = () => {
                   </button>
                 </div>
 
+                {/* Advanced Mode Content */}
+                {showAdvanced && (
+                  <div className="border-t pt-6">
+                    <h4 className="font-medium mb-4">Advanced System Information</h4>
+                    
+                    {/* System Health */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                      <div className="space-y-4">
+                        <h5 className="font-medium text-sm">System Health</h5>
+                        <div className="space-y-2">
+                          <div className="flex justify-between">
+                            <span className="text-sm text-muted-foreground">Status</span>
+                            <span className={`text-sm font-medium ${
+                              systemHealth.status === 'healthy' ? 'text-green-600' : 'text-red-600'
+                            }`}>
+                              {systemHealth.status}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-sm text-muted-foreground">Uptime</span>
+                            <span className="text-sm font-medium">{systemHealth.uptime}</span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-sm text-muted-foreground">Response Time</span>
+                            <span className="text-sm font-medium">{systemHealth.responseTime}</span>
+                          </div>
+                          {systemHealth.lastError && (
+                            <div className="flex justify-between">
+                              <span className="text-sm text-muted-foreground">Last Error</span>
+                              <span className="text-sm font-medium text-red-600">{systemHealth.lastError}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="space-y-4">
+                        <h5 className="font-medium text-sm">Database Health</h5>
+                        <div className="space-y-2">
+                          <div className="flex justify-between">
+                            <span className="text-sm text-muted-foreground">Connection</span>
+                            <span className={`text-sm font-medium ${
+                              databaseHealth.connected ? 'text-green-600' : 'text-red-600'
+                            }`}>
+                              {databaseHealth.connected ? 'Connected' : 'Disconnected'}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-sm text-muted-foreground">Last Check</span>
+                            <span className="text-sm font-medium">
+                              {databaseHealth.lastCheck ? new Date(databaseHealth.lastCheck).toLocaleTimeString() : 'Never'}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-sm text-muted-foreground">Response Time</span>
+                            <span className="text-sm font-medium">{databaseHealth.responseTime || 'N/A'}</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Service Status */}
+                    <div className="space-y-4 mb-6">
+                      <h5 className="font-medium text-sm">Service Status</h5>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                          <div>
+                            <p className="font-medium text-sm">File Expiration Service</p>
+                            <p className="text-xs text-muted-foreground">1-minute auto deletion</p>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <div className={`w-2 h-2 rounded-full ${
+                              fileExpirationStatus.isRunning ? 'bg-green-500' : 'bg-red-500'
+                            }`}></div>
+                            <span className="text-sm">
+                              {fileExpirationStatus.isRunning ? 'Running' : 'Stopped'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center justify-between p-3 bg-muted rounded-lg">
+                          <div>
+                            <p className="font-medium text-sm">Auto Cleanup Service</p>
+                            <p className="text-xs text-muted-foreground">30-minute intervals</p>
+                          </div>
+                          <div className="flex items-center space-x-2">
+                            <div className={`w-2 h-2 rounded-full ${
+                              cleanupStatus.isRunning ? 'bg-green-500' : 'bg-red-500'
+                            }`}></div>
+                            <span className="text-sm">
+                              {cleanupStatus.isRunning ? 'Running' : 'Stopped'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Advanced Actions */}
+                    <div className="space-y-4">
+                      <h5 className="font-medium text-sm">Advanced Actions</h5>
+                      <div className="flex flex-wrap gap-2">
+                        <button 
+                          onClick={handleCheckDatabase}
+                          className="flex items-center gap-2 px-3 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors text-sm"
+                        >
+                          <Database className="h-4 w-4" />
+                          Test DB Connection
+                        </button>
+                        <button 
+                          onClick={handleUpdateProcessingTimes}
+                          className="flex items-center gap-2 px-3 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors text-sm"
+                        >
+                          <Timer className="h-4 w-4" />
+                          Update Processing Times
+                        </button>
+                        <button 
+                          onClick={handleCreateTestJob}
+                          className="flex items-center gap-2 px-3 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors text-sm"
+                        >
+                          <Plus className="h-4 w-4" />
+                          Create Test Job
+                        </button>
+                        <button 
+                          onClick={handleExportData}
+                          className="flex items-center gap-2 px-3 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors text-sm"
+                        >
+                          <Archive className="h-4 w-4" />
+                          Export Data
+                        </button>
+                        <button 
+                          onClick={addTestNotifications}
+                          className="flex items-center gap-2 px-3 py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition-colors text-sm"
+                        >
+                          <Bell className="h-4 w-4" />
+                          Test Notifications
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
                 {/* Storage Management */}
                 <div className="border-t pt-6">
                   <h4 className="font-medium mb-4">Storage Management</h4>
@@ -1704,6 +1908,38 @@ export const AdminDashboard = () => {
                         <span className="text-sm font-medium">Storage usage high - cleanup recommended</span>
                       </div>
                     )}
+                  </div>
+
+                  {/* File Expiration Service Status */}
+                  <div className="flex items-center justify-between mb-6">
+                    <div>
+                      <p className="font-medium">File Expiration Service</p>
+                      <p className="text-sm text-muted-foreground">
+                        Automatically deletes converted files after 1 minute
+                      </p>
+                    </div>
+                    <div className="flex items-center space-x-3">
+                      <div className="flex items-center space-x-2">
+                        <div className={`w-2 h-2 rounded-full ${
+                          fileExpirationStatus.isRunning ? 'bg-green-500' : 'bg-red-500'
+                        }`}></div>
+                        <span className="text-sm">
+                          {fileExpirationStatus.isRunning ? 'Running' : 'Stopped'}
+                        </span>
+                      </div>
+                      <button
+                        onClick={toggleFileExpirationService}
+                        className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                          fileExpirationStatus.isRunning ? 'bg-primary' : 'bg-muted'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                            fileExpirationStatus.isRunning ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
 
                   {/* Auto Cleanup Toggle */}
@@ -1767,60 +2003,16 @@ export const AdminDashboard = () => {
                     </div>
                   </div>
 
-                  {/* Other Actions */}
-                  <div className="border-t pt-4 mt-6">
-                    <h5 className="font-medium mb-4">Other Actions</h5>
-                    <div className="flex flex-wrap gap-4">
-                      <button 
-                        onClick={loadDashboardData}
-                        className="flex items-center gap-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
-                      >
-                        <RefreshCw className="h-4 w-4" />
-                        Refresh All Data
-                      </button>
-                      <button 
-                        onClick={handleUpdateProcessingTimes}
-                        className="flex items-center gap-2 px-4 py-2 bg-green-500 text-white rounded-lg hover:bg-green-600 transition-colors"
-                      >
-                        <Timer className="h-4 w-4" />
-                        Update Processing Times
-                      </button>
-                      <button 
-                        onClick={handleCreateTestJob}
-                        className="flex items-center gap-2 px-4 py-2 bg-yellow-500 text-white rounded-lg hover:bg-yellow-600 transition-colors"
-                      >
-                        <Plus className="h-4 w-4" />
-                        Create Test Job
-                      </button>
-                      <button 
-                        onClick={handleCheckDatabase}
-                        className="flex items-center gap-2 px-4 py-2 bg-orange-500 text-white rounded-lg hover:bg-orange-600 transition-colors"
-                      >
-                        <Database className="h-4 w-4" />
-                        Check Database
-                      </button>
-                      <button 
-                        onClick={handleExportData}
-                        className="flex items-center gap-2 px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors"
-                      >
-                        <Archive className="h-4 w-4" />
-                        Export Data
-                      </button>
-                      <button 
-                        onClick={addTestNotifications}
-                        className="flex items-center gap-2 px-4 py-2 bg-indigo-500 text-white rounded-lg hover:bg-indigo-600 transition-colors"
-                      >
-                        <Bell className="h-4 w-4" />
-                        Test Notifications
-                      </button>
-                    </div>
-                  </div>
-
                   {cleanupResult && (
                     <div className="mt-4 p-3 bg-muted rounded-lg">
                       <p className="text-sm text-muted-foreground">{cleanupResult}</p>
                     </div>
                   )}
+
+                  {/* File Expiration Test */}
+                  <div className="mt-6">
+                    <FileExpirationTest />
+                  </div>
                 </div>
               </div>
             </div>

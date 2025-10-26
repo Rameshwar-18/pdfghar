@@ -3,6 +3,9 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { useEffect } from "react";
+import { cleanupService } from "./lib/cleanupService";
+import { fileExpirationService } from "./lib/fileExpirationService";
 import Index from "./pages/Index";
 import PDFToJPG from "./pages/PDFToJPG";
 import JPGToPDF from "./pages/JPGToPDF";
@@ -27,6 +30,31 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 const App = () => {
+  // Initialize cleanup services on app start
+  useEffect(() => {
+    console.log('Initializing cleanup services...');
+    
+    // Check localStorage for saved service states
+    const savedFileExpirationState = localStorage.getItem('fileExpirationServiceRunning');
+    const savedAutoCleanupState = localStorage.getItem('autoCleanupServiceRunning');
+    
+    // Start services based on saved state (default to true if no saved state)
+    if (savedAutoCleanupState !== 'false') {
+      cleanupService.startAutoCleanup(30); // Every 30 minutes
+    }
+    
+    if (savedFileExpirationState !== 'false') {
+      fileExpirationService.startExpirationCleanup(30); // Every 30 seconds
+    }
+    
+    // Cleanup on unmount
+    return () => {
+      console.log('Stopping cleanup services...');
+      cleanupService.stopAutoCleanup();
+      fileExpirationService.stopExpirationCleanup();
+    };
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

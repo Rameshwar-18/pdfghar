@@ -1,4 +1,5 @@
 import { supabase, FileProcessingJob, FileUpload } from './supabase'
+import { fileExpirationService } from './fileExpirationService'
 
 export interface ConversionJob {
   id: string;
@@ -10,7 +11,7 @@ export interface ConversionJob {
   error_message?: string;
   created_at: string;
   updated_at: string;
-  processing_time_ms?: number;
+  processing_time_ms?: number; // Optional since column doesn't exist in database
   file_size?: number;
 }
 
@@ -20,8 +21,8 @@ export interface FileMetadata {
   file_path: string;
   file_size: number;
   mime_type: string;
-  tool_used: string;
-  conversion_status: 'pending' | 'completed' | 'failed';
+  tool_used?: string;
+  conversion_status?: 'pending' | 'completed' | 'failed';
   download_url?: string;
   expires_at?: string;
   created_at: string;
@@ -69,7 +70,10 @@ export class DatabaseService {
     
     if (outputFiles) updateData.output_files = outputFiles
     if (errorMessage) updateData.error_message = errorMessage
-    if (processingTimeMs !== undefined) updateData.processing_time_ms = processingTimeMs
+    // Only include processing_time_ms if the column exists
+    if (processingTimeMs !== undefined) {
+      updateData.processing_time_ms = processingTimeMs
+    }
 
     const { error } = await supabase
       .from('file_processing_jobs')
@@ -89,7 +93,7 @@ export class DatabaseService {
     errorMessage?: string
   ): Promise<void> {
     try {
-      // Get the job to calculate processing time
+      // Calculate processing time (but don't store it since column doesn't exist)
       const { data: jobData, error: fetchError } = await supabase
         .from('file_processing_jobs')
         .select('created_at')
@@ -100,13 +104,37 @@ export class DatabaseService {
         throw new Error(`Failed to fetch job: ${fetchError.message}`)
       }
 
-      // Calculate processing time
+      // Calculate processing time for logging purposes
       const createdAt = new Date(jobData.created_at)
       const now = new Date()
       const processingTimeMs = now.getTime() - createdAt.getTime()
+      
+      console.log(`Job ${jobId} processing time: ${processingTimeMs}ms`)
 
-      // Update job with processing time
-      await this.updateJobStatus(jobId, status, outputFiles, errorMessage, processingTimeMs)
+      // Update job without processing time (since column doesn't exist)
+      await this.updateJobStatus(jobId, status, outputFiles, errorMessage)
+
+      // If job is completed and has output files, schedule them for automatic deletion
+      if (status === 'completed' && outputFiles && Array.isArray(outputFiles)) {
+        try {
+          // Schedule each output file for deletion after 1 minute
+          for (const file of outputFiles) {
+            if (file.path && file.name && file.size !== undefined) {
+              await fileExpirationService.scheduleFileDeletion(
+                jobId,
+                file.path,
+                file.name,
+                file.size,
+                file.mimeType || 'application/octet-stream'
+              )
+            }
+          }
+          console.log(`Scheduled ${outputFiles.length} files for automatic deletion after 1 minute`)
+        } catch (expirationError) {
+          console.error('Error scheduling file deletion:', expirationError)
+          // Don't throw error here as the main job update was successful
+        }
+      }
     } catch (error) {
       console.error('Error updating job with processing time:', error)
       // Fallback to regular update without processing time
@@ -117,50 +145,13 @@ export class DatabaseService {
   // Calculate and update processing time for existing jobs
   async updateProcessingTimeForJobs(): Promise<number> {
     try {
-      // Get all jobs without processing time
-      const { data: jobsWithoutTime, error: fetchError } = await supabase
-        .from('file_processing_jobs')
-        .select('id, created_at, updated_at, status')
-        .is('processing_time_ms', null)
-
-      if (fetchError) {
-        throw new Error(`Failed to fetch jobs: ${fetchError.message}`)
-      }
-
-      if (!jobsWithoutTime || jobsWithoutTime.length === 0) {
-        return 0
-      }
-
-      let updatedCount = 0
-
-      for (const job of jobsWithoutTime) {
-        try {
-          // Calculate processing time based on when job was completed
-          const createdAt = new Date(job.created_at)
-          const completedAt = job.status === 'completed' || job.status === 'failed' 
-            ? new Date(job.updated_at) 
-            : new Date()
-          
-          const processingTimeMs = completedAt.getTime() - createdAt.getTime()
-
-          // Update the job with processing time
-          const { error: updateError } = await supabase
-            .from('file_processing_jobs')
-            .update({ processing_time_ms: processingTimeMs })
-            .eq('id', job.id)
-
-          if (!updateError) {
-            updatedCount++
-          }
-        } catch (error) {
-          console.error(`Error updating processing time for job ${job.id}:`, error)
-        }
-      }
-
-      return updatedCount
+      // Since processing_time_ms column doesn't exist, just return 0
+      // This method is kept for compatibility but doesn't actually update anything
+      console.log('Processing time update skipped - column does not exist in database schema');
+      return 0;
     } catch (error) {
-      console.error('Error updating processing time for jobs:', error)
-      return 0
+      console.error('Error updating processing time for jobs:', error);
+      return 0;
     }
   }
 
