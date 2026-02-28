@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  libreoffice-api:
+    build: .
+    container_name: libreoffice-api
+    restart: always
+    environment:
+      - PORT=3000
+      - API_KEY=${API_KEY:-change-this-to-a-secure-key}
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
+    volumes:
+      - /tmp/lo-uploads:/tmp/uploads
+      - /tmp/lo-outputs:/tmp/outputs
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
+          cpus: '1.5'
+    networks:
+      - app-network
+
+  nginx:
+    image: nginx:alpine
+    container_name: nginx-proxy
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    depends_on:
+      - libreoffice-api
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    driver: bridge
+
