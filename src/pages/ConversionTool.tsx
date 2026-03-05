@@ -7,13 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { convertJPGToPDF, convertPDFToJPG, downloadFile, downloadMultipleFiles } from "@/lib/conversionUtils";
 import { databaseService } from "@/lib/databaseService";
-import html2pdf from 'html2pdf.js';
-
-declare global {
-  interface Window {
-    ConvertApi: any;
-  }
-}
+import { convertWithLibreOffice, type ConversionType } from "@/lib/libreofficeApi";
 
 interface ConversionToolProps {
   title: string;
@@ -35,7 +29,42 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
     if (format.includes('xlsx') || format.includes('excel')) return '.xlsx,.xls';
     if (format.includes('jpg') || format.includes('jpeg')) return 'image/jpeg,image/jpg';
     if (format.includes('html')) return '.html,.htm';
-    return format; // fallback to original format
+    return format;
+  };
+
+  // Determine the LibreOffice API conversion type from inputFormat & outputFormat
+  const getConversionType = (): ConversionType | null => {
+    if (inputFormat.includes('pdf') && outputFormat === 'DOCX') return 'pdf-to-docx';
+    if (inputFormat.includes('pdf') && outputFormat === 'PPTX') return 'pdf-to-pptx';
+    if (inputFormat.includes('pdf') && outputFormat === 'XLSX') return 'pdf-to-xlsx';
+    if (inputFormat.includes('pdf') && outputFormat === 'PDF/A') return 'pdf-to-pdfa';
+    if (inputFormat.includes('docx') && outputFormat === 'PDF') return 'docx-to-pdf';
+    if (inputFormat.includes('pptx') && outputFormat === 'PDF') return 'pptx-to-pdf';
+    if (inputFormat.includes('xlsx') && outputFormat === 'PDF') return 'xlsx-to-pdf';
+    if (inputFormat.includes('html') && outputFormat === 'PDF') return 'html-to-pdf';
+    return null;
+  };
+
+  // Friendly names for toast messages
+  const getSuccessMessage = (): string => {
+    if (inputFormat.includes('pdf') && outputFormat === 'DOCX') return 'Converted PDF to Word document (DOCX)';
+    if (inputFormat.includes('pdf') && outputFormat === 'PPTX') return 'Converted PDF to PowerPoint (PPTX)';
+    if (inputFormat.includes('pdf') && outputFormat === 'XLSX') return 'Converted PDF to Excel (XLSX)';
+    if (inputFormat.includes('pdf') && outputFormat === 'PDF/A') return 'Converted PDF to PDF/A';
+    if (inputFormat.includes('docx') && outputFormat === 'PDF') return 'Converted Word document to PDF';
+    if (inputFormat.includes('pptx') && outputFormat === 'PDF') return 'Converted PowerPoint to PDF';
+    if (inputFormat.includes('xlsx') && outputFormat === 'PDF') return 'Converted Excel to PDF';
+    if (inputFormat.includes('html') && outputFormat === 'PDF') return 'Converted HTML to PDF';
+    return `Converted to ${outputFormat}`;
+  };
+
+  // Job type names for the database
+  const getJobType = (): string => {
+    const conversionType = getConversionType();
+    if (conversionType) return conversionType.replace(/-/g, '_');
+    if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) return 'jpg_to_pdf';
+    if (inputFormat.includes('pdf') && outputFormat === 'JPG') return 'pdf_to_jpg';
+    return 'unknown';
   };
 
   const handleConversion = async () => {
@@ -50,23 +79,25 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
 
     setIsProcessing(true);
     let jobId: string | undefined;
+
     try {
-      if (inputFormat.includes('pdf') && outputFormat === 'DOCX') {
+      const conversionType = getConversionType();
+
+      // ─── LibreOffice API conversions ───────────────────────────
+      if (conversionType) {
         // Create job in database
         jobId = await databaseService.createJob(
-          'pdf_to_docx',
+          getJobType(),
           [{
             name: files[0].name,
             path: '',
             size: files[0].size,
-            mimeType: files[0].type
+            mimeType: files[0].type,
           }]
         );
 
-        // Upload file to Supabase Storage
+        // Upload to Supabase Storage (for tracking)
         const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
         await databaseService.recordFileUpload(
           files[0].name,
           filePath,
@@ -74,465 +105,70 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
           files[0].type
         );
 
+        // Call LibreOffice API on Lightsail
+        console.log(`Starting ${conversionType} conversion via LibreOffice API...`);
+        const { blob, fileName } = await convertWithLibreOffice(files[0], conversionType);
+        console.log(`Conversion complete: ${fileName} (${blob.size} bytes)`);
 
-        // Use ConvertAPI for real conversion
-        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
-        const convertApi = window.ConvertApi.auth({secret: apiSecret});
-        const params = convertApi.createParams();
-        params.add('File', files[0]);
-        params.add('StoreFile', true);
-        const result = await convertApi.convert('pdf', 'docx', params);
-        
-        if (result.files && result.files.length > 0) {
-          // Update job status with processing time
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
-          
-          const url = result.files[0].Url;
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = result.files[0].FileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-
-          toast({
-            title: "Success!",
-            description: `Converted PDF to Word document (DOCX)`,
-          });
-        } else {
-          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
-          throw new Error("Conversion failed: No files returned from the API.");
-        }
-      } else if (inputFormat.includes('pdf') && outputFormat === 'PPTX') {
-        // Create job in database
-        jobId = await databaseService.createJob(
-          'pdf_to_pptx',
-          [{
-            name: files[0].name,
-            path: '',
-            size: files[0].size,
-            mimeType: files[0].type
-          }]
-        );
-
-        // Upload file to Supabase Storage
-        const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
-        await databaseService.recordFileUpload(
-          files[0].name,
-          filePath,
-          files[0].size,
-          files[0].type
-        );
-
-        // Use ConvertAPI for PDF to PowerPoint conversion
-        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
-        console.log('PDF to PPTX conversion started with API secret:', apiSecret ? 'Present' : 'Missing');
-        
-        if (!apiSecret) {
-          throw new Error('ConvertAPI secret is not configured');
-        }
-        
-        const convertApi = window.ConvertApi.auth({secret: apiSecret});
-        const params = convertApi.createParams();
-        params.add('File', files[0]);
-        params.add('StoreFile', true);
-        
-        console.log('Converting PDF to PPTX...');
-        const result = await convertApi.convert('pdf', 'pptx', params);
-        console.log('Conversion result:', result);
-
-        if (result.files && result.files.length > 0) {
-          // Update job status with processing time
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
-          
-          const url = result.files[0].Url;
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = result.files[0].FileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-
-          toast({
-            title: "Success!",
-            description: `Converted PDF to PowerPoint (PPTX)`,
-          });
-        } else {
-          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
-          throw new Error("Conversion failed: No files returned from the API.");
-        }
-      } else if (inputFormat.includes('pdf') && outputFormat === 'XLSX') {
-        // Create job in database
-        jobId = await databaseService.createJob(
-          'pdf_to_xlsx',
-          [{
-            name: files[0].name,
-            path: '',
-            size: files[0].size,
-            mimeType: files[0].type
-          }]
-        );
-
-        // Upload file to Supabase Storage
-        const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
-        await databaseService.recordFileUpload(
-          files[0].name,
-          filePath,
-          files[0].size,
-          files[0].type
-        );
-
-        // Use ConvertAPI for PDF to Excel conversion
-        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
-        console.log('PDF to XLSX conversion started with API secret:', apiSecret ? 'Present' : 'Missing');
-        
-        if (!apiSecret) {
-          throw new Error('ConvertAPI secret is not configured');
-        }
-        
-        const convertApi = window.ConvertApi.auth({secret: apiSecret});
-        const params = convertApi.createParams();
-        params.add('File', files[0]);
-        params.add('StoreFile', true);
-        
-        console.log('Converting PDF to XLSX...');
-        const result = await convertApi.convert('pdf', 'xlsx', params);
-        console.log('Conversion result:', result);
-
-        if (result.files && result.files.length > 0) {
-          // Update job status with processing time
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
-          
-          const url = result.files[0].Url;
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = result.files[0].FileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-
-          toast({
-            title: "Success!",
-            description: `Converted PDF to Excel (XLSX)`,
-          });
-        } else {
-          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
-          throw new Error("Conversion failed: No files returned from the API.");
-        }
-      } else if (inputFormat.includes('pdf') && outputFormat === 'PDF/A') {
-        // Create job in database
-        jobId = await databaseService.createJob(
-          'pdf_to_pdfa',
-          [{
-            name: files[0].name,
-            path: '',
-            size: files[0].size,
-            mimeType: files[0].type
-          }]
-        );
-
-        // Upload file to Supabase Storage
-        const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
-        await databaseService.recordFileUpload(
-          files[0].name,
-          filePath,
-          files[0].size,
-          files[0].type
-        );
-
-        // Use ConvertAPI for PDF to PDF/A conversion
-        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
-        console.log('PDF to PDF/A conversion started with API secret:', apiSecret ? 'Present' : 'Missing');
-        
-        if (!apiSecret) {
-          throw new Error('ConvertAPI secret is not configured');
-        }
-        
-        const convertApi = window.ConvertApi.auth({secret: apiSecret});
-        const params = convertApi.createParams();
-        params.add('File', files[0]);
-        params.add('StoreFile', true);
-        
-        console.log('Converting PDF to PDF/A...');
-        const result = await convertApi.convert('pdf', 'pdfa', params);
-        console.log('Conversion result:', result);
-
-        if (result.files && result.files.length > 0) {
-          // Update job status with processing time
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
-          
-          const url = result.files[0].Url;
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = result.files[0].FileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-
-          toast({
-            title: "Success!",
-            description: `Converted PDF to PDF/A`,
-          });
-        } else {
-          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
-          throw new Error("Conversion failed: No files returned from the API.");
-        }
-      } else if (inputFormat.includes('docx') && outputFormat === 'PDF') {
-        // Create job in database
-        jobId = await databaseService.createJob(
-          'docx_to_pdf',
-          [{
-            name: files[0].name,
-            path: '',
-            size: files[0].size,
-            mimeType: files[0].type
-          }]
-        );
-
-        // Upload file to Supabase Storage
-        const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
-        await databaseService.recordFileUpload(
-          files[0].name,
-          filePath,
-          files[0].size,
-          files[0].type
-        );
-
-        // Use ConvertAPI for Word to PDF conversion
-        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
-        const convertApi = window.ConvertApi.auth({secret: apiSecret});
-        const params = convertApi.createParams();
-        params.add('File', files[0]);
-        params.add('StoreFile', true);
-        const result = await convertApi.convert('docx', 'pdf', params);
-
-        if (result.files && result.files.length > 0) {
-          // Update job status with processing time
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
-          
-          const url = result.files[0].Url;
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = result.files[0].FileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-
-          toast({
-            title: "Success!",
-            description: `Converted Word document to PDF`,
-          });
-        } else {
-          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
-          throw new Error("Conversion failed: No files returned from the API.");
-        }
-      } else if (inputFormat.includes('pptx') && outputFormat === 'PDF') {
-        // Create job in database
-        jobId = await databaseService.createJob(
-          'pptx_to_pdf',
-          [{
-            name: files[0].name,
-            path: '',
-            size: files[0].size,
-            mimeType: files[0].type
-          }]
-        );
-
-        // Upload file to Supabase Storage
-        const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
-        await databaseService.recordFileUpload(
-          files[0].name,
-          filePath,
-          files[0].size,
-          files[0].type
-        );
-
-        // Use ConvertAPI for PowerPoint to PDF conversion
-        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
-        const convertApi = window.ConvertApi.auth({secret: apiSecret});
-        const params = convertApi.createParams();
-        params.add('File', files[0]);
-        params.add('StoreFile', true);
-        const result = await convertApi.convert('pptx', 'pdf', params);
-
-        if (result.files && result.files.length > 0) {
-          // Update job status with processing time
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
-          
-          const url = result.files[0].Url;
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = result.files[0].FileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-
-          toast({
-            title: "Success!",
-            description: `Converted PowerPoint to PDF`,
-          });
-        } else {
-          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
-          throw new Error("Conversion failed: No files returned from the API.");
-        }
-      } else if (inputFormat.includes('xlsx') && outputFormat === 'PDF') {
-        // Create job in database
-        jobId = await databaseService.createJob(
-          'xlsx_to_pdf',
-          [{
-            name: files[0].name,
-            path: '',
-            size: files[0].size,
-            mimeType: files[0].type
-          }]
-        );
-
-        // Upload file to Supabase Storage
-        const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
-        await databaseService.recordFileUpload(
-          files[0].name,
-          filePath,
-          files[0].size,
-          files[0].type
-        );
-
-        // Use ConvertAPI for Excel to PDF conversion
-        const apiSecret = import.meta.env.VITE_CONVERT_API_SECRET;
-        const convertApi = window.ConvertApi.auth({secret: apiSecret});
-        const params = convertApi.createParams();
-        params.add('File', files[0]);
-        params.add('StoreFile', true);
-        const result = await convertApi.convert('xlsx', 'pdf', params);
-
-        if (result.files && result.files.length > 0) {
-          // Update job status with processing time
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', result.files);
-          
-          const url = result.files[0].Url;
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = result.files[0].FileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-
-          toast({
-            title: "Success!",
-            description: `Converted Excel to PDF`,
-          });
-        } else {
-          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, 'No files returned from API');
-          throw new Error("Conversion failed: No files returned from the API.");
-        }
-      } else if (inputFormat.includes('html') && outputFormat === 'PDF') {
-        // Create job in database
-        jobId = await databaseService.createJob(
-          'html_to_pdf',
-          [{
-            name: files[0].name,
-            path: '',
-            size: files[0].size,
-            mimeType: files[0].type
-          }]
-        );
-
-        // Upload file to Supabase Storage
-        const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
-        await databaseService.recordFileUpload(
-          files[0].name,
-          filePath,
-          files[0].size,
-          files[0].type
-        );
-
-        const element = files[0];
-        const opt = {
-          margin:       1,
-          filename:     'converted.pdf',
-          image:        { type: 'jpeg', quality: 0.98 },
-          html2canvas:  { scale: 2 },
-          jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
-        };
-        html2pdf().from(element).set(opt).save();
-
-        // Update job status with processing time
+        // Update job status
         await databaseService.updateJobWithProcessingTime(jobId, 'completed', [{
-          name: 'converted.pdf',
-          path: 'html2pdf_output',
-          size: 0
+          name: fileName,
+          path: `libreoffice_${conversionType}`,
+          size: blob.size,
         }]);
+
+        // Trigger download
+        downloadFile(blob, fileName);
 
         toast({
           title: "Success!",
-          description: `Converted file to PDF`,
+          description: getSuccessMessage(),
         });
+
+      // ─── Client-side: JPG → PDF ───────────────────────────────
       } else if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) {
-        // Create job in database
         jobId = await databaseService.createJob(
           'jpg_to_pdf',
           files.map(file => ({
             name: file.name,
             path: '',
             size: file.size,
-            mimeType: file.type
+            mimeType: file.type,
           }))
         );
 
-        // Upload files to Supabase Storage
         for (const file of files) {
           const filePath = await databaseService.uploadFile(file, jobId);
-          await databaseService.recordFileUpload(
-            file.name,
-            filePath,
-            file.size,
-            file.type
-          );
+          await databaseService.recordFileUpload(file.name, filePath, file.size, file.type);
         }
 
         const pdfBlob = await convertJPGToPDF(files);
         downloadFile(pdfBlob, 'converted.pdf');
 
-        // Update job status with processing time
         await databaseService.updateJobWithProcessingTime(jobId, 'completed', [{
           name: 'converted.pdf',
           path: 'jpg_to_pdf_output',
-          size: pdfBlob.size
+          size: pdfBlob.size,
         }]);
 
         toast({
           title: "Success!",
           description: `Converted ${files.length} image(s) to PDF`,
         });
+
+      // ─── Client-side: PDF → JPG ───────────────────────────────
       } else if (inputFormat.includes('pdf') && outputFormat === 'JPG') {
-        // Create job in database
         jobId = await databaseService.createJob(
           'pdf_to_jpg',
           [{
             name: files[0].name,
             path: '',
             size: files[0].size,
-            mimeType: files[0].type
+            mimeType: files[0].type,
           }]
         );
 
-        // Upload file to Supabase Storage
         const filePath = await databaseService.uploadFile(files[0], jobId);
-        
-        // Record file upload
         await databaseService.recordFileUpload(
           files[0].name,
           filePath,
@@ -543,31 +179,34 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
         const imageBlobs = await convertPDFToJPG(files[0]);
         await downloadMultipleFiles(imageBlobs, 'converted');
 
-        // Update job status with processing time
         await databaseService.updateJobWithProcessingTime(jobId, 'completed', imageBlobs.map((blob, index) => ({
           name: `converted_${index + 1}.jpg`,
           path: `pdf_to_jpg_output_${index + 1}`,
-          size: blob.size
+          size: blob.size,
         })));
 
         toast({
           title: "Success!",
           description: `Converted ${imageBlobs.length} page(s) to JPG`,
         });
+
+      // ─── Unsupported ──────────────────────────────────────────
       } else {
         toast({
           title: "Conversion not available",
-          description: `${title} conversion requires additional processing libraries and backend support.`,
+          description: `${title} conversion is not supported yet.`,
           variant: "destructive",
         });
       }
-    } catch (error) {
+
+    } catch (error: any) {
       console.error('Conversion error:', error);
       
-      // If we have a jobId, mark it as failed
       if (typeof jobId !== 'undefined') {
         try {
-          await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, error?.message || 'Conversion failed');
+          await databaseService.updateJobWithProcessingTime(
+            jobId, 'failed', null, error?.message || 'Conversion failed'
+          );
         } catch (dbError) {
           console.error('Error updating job status:', dbError);
         }
@@ -585,14 +224,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat }: Conve
 
   const canConvert = inputFormat.includes('jpg') || inputFormat.includes('jpeg') || 
     (inputFormat.includes('pdf') && outputFormat === 'JPG') ||
-    (inputFormat.includes('pdf') && outputFormat === 'DOCX') ||
-    (inputFormat.includes('pdf') && outputFormat === 'PPTX') ||
-    (inputFormat.includes('pdf') && outputFormat === 'XLSX') ||
-    (inputFormat.includes('pdf') && outputFormat === 'PDF/A') ||
-    (inputFormat.includes('docx') && outputFormat === 'PDF') ||
-    (inputFormat.includes('pptx') && outputFormat === 'PDF') ||
-    (inputFormat.includes('xlsx') && outputFormat === 'PDF') ||
-    (inputFormat.includes('html') && outputFormat === 'PDF');
+    getConversionType() !== null;
 
   return (
     <div className="min-h-screen flex flex-col">

@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   libreoffice-api:
     build: .
@@ -9,6 +7,7 @@ services:
       - PORT=3000
       - API_KEY=${API_KEY:-change-this-to-a-secure-key}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-*}
+      - PYTHON_API_URL=http://python-api:3001
     volumes:
       - /tmp/lo-uploads:/tmp/uploads
       - /tmp/lo-outputs:/tmp/outputs
@@ -17,6 +16,23 @@ services:
         limits:
           memory: 1536M
           cpus: '1.5'
+    networks:
+      - app-network
+
+  python-api:
+    build: ./python-service
+    container_name: python-api
+    restart: always
+    environment:
+      - FLASK_ENV=production
+    volumes:
+      - /tmp/python-uploads:/tmp/python-uploads
+      - /tmp/python-outputs:/tmp/python-outputs
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+          cpus: '1.0'
     networks:
       - app-network
 
@@ -32,6 +48,7 @@ services:
       - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       - libreoffice-api
+      - python-api
     networks:
       - app-network
 

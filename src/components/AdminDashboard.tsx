@@ -55,7 +55,7 @@ export const AdminDashboard = () => {
   const [cleanupResult, setCleanupResult] = useState<string>('');
   
   // Advanced state management
-  const [selectedTab, setSelectedTab] = useState<'overview' | 'jobs' | 'files' | 'settings'>('overview');
+  const [selectedTab, setSelectedTab] = useState<'overview' | 'lightsail' | 'jobs' | 'files' | 'settings'>('overview');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'failed'>('all');
   const [autoRefresh, setAutoRefresh] = useState(false);
@@ -105,10 +105,45 @@ export const AdminDashboard = () => {
     responseTime: 0
   });
 
+  // API base URL & key (for Lightsail health checks)
+  const apiBaseUrl = (import.meta.env.VITE_LIBREOFFICE_API_URL || '').replace(/\/+$/, '');
+  const apiKey = import.meta.env.VITE_LIBREOFFICE_API_KEY || '';
+
+  const [apiHealth, setApiHealth] = useState<{
+    loading: boolean;
+    lastChecked: string | null;
+    error: string | null;
+    nodeApi: {
+      status: string;
+      uptimeSeconds?: number;
+      memoryMb?: number;
+    } | null;
+    pythonApi: {
+      status: string;
+      responseTimeMs?: number;
+      httpStatus?: number;
+      error?: string;
+    } | null;
+    storage?: {
+      totalBytes: number;
+      uploadBytes: number;
+      outputBytes: number;
+      uploadFiles: number;
+      outputFiles: number;
+    };
+  }>({
+    loading: false,
+    lastChecked: null,
+    error: null,
+    nodeApi: null,
+    pythonApi: null,
+    storage: undefined,
+  });
+
   // Load persistent settings from localStorage on component mount
   useEffect(() => {
     // Load all persistent settings
-    const savedSelectedTab = localStorage.getItem('adminSelectedTab') as 'overview' | 'jobs' | 'files' | 'settings' || 'overview';
+    const savedSelectedTab = localStorage.getItem('adminSelectedTab') as 'overview' | 'lightsail' | 'jobs' | 'files' | 'settings' || 'overview';
     const savedSearchTerm = localStorage.getItem('adminSearchTerm') || '';
     const savedStatusFilter = localStorage.getItem('adminStatusFilter') as 'all' | 'pending' | 'completed' | 'failed' || 'all';
     const savedAutoRefresh = localStorage.getItem('adminAutoRefresh') === 'true';
@@ -129,6 +164,77 @@ export const AdminDashboard = () => {
     setShowNotifications(savedShowNotifications);
     setIsFullscreen(savedIsFullscreen);
   }, []);
+
+  // Load API health on mount
+  useEffect(() => {
+    const fetchApiHealth = async () => {
+      if (!apiBaseUrl) {
+        setApiHealth((prev) => ({
+          ...prev,
+          error: 'API URL is not configured (VITE_LIBREOFFICE_API_URL)',
+          lastChecked: new Date().toISOString(),
+        }));
+        return;
+      }
+
+      setApiHealth((prev) => ({ ...prev, loading: true, error: null }));
+
+      try {
+        const response = await fetch(`${apiBaseUrl}/admin/health`, {
+          headers: apiKey ? { 'x-api-key': apiKey } : undefined,
+        });
+
+        const data = await response.json().catch(() => ({}));
+
+        if (!response.ok) {
+          throw new Error(data?.message || `Request failed with status ${response.status}`);
+        }
+
+        setApiHealth({
+          loading: false,
+          lastChecked: new Date().toISOString(),
+          error: null,
+          nodeApi: data.nodeApi || null,
+          pythonApi: data.pythonApi || null,
+          storage: data.storage
+            ? {
+                totalBytes: data.storage.totalBytes || 0,
+                uploadBytes: data.storage.uploadDir?.bytes || 0,
+                outputBytes: data.storage.outputDir?.bytes || 0,
+                uploadFiles: data.storage.uploadDir?.files || 0,
+                outputFiles: data.storage.outputDir?.files || 0,
+              }
+            : undefined,
+        });
+
+        // Also reflect in generic systemHealth block
+        setSystemHealth((prev) => ({
+          ...prev,
+          // Normalize status so "ok" from API counts as "healthy" for the banner
+          status: data.status === 'ok' || !data.status ? 'healthy' : data.status,
+          uptime: `${data.nodeApi?.uptimeSeconds ?? 0}s`,
+          responseTime: `${data.overallResponseTimeMs ?? 0}ms`,
+          lastError: null,
+        }));
+      } catch (error: any) {
+        console.error('Failed to load API health:', error);
+        setApiHealth((prev) => ({
+          ...prev,
+          loading: false,
+          error: error?.message || 'Failed to load API health',
+          lastChecked: new Date().toISOString(),
+        }));
+
+        setSystemHealth((prev) => ({
+          ...prev,
+          status: 'degraded',
+          lastError: error?.message || 'Failed to load API health',
+        }));
+      }
+    };
+
+    fetchApiHealth();
+  }, [apiBaseUrl, apiKey]);
 
   // Save settings to localStorage whenever they change
   useEffect(() => {
@@ -1200,6 +1306,7 @@ export const AdminDashboard = () => {
             <div className="flex flex-wrap gap-1 sm:space-x-1">
               {[
                 { id: 'overview', label: 'Overview', icon: BarChart3, count: jobStats.total },
+                { id: 'lightsail', label: 'Lightsail', icon: Monitor },
                 { id: 'jobs', label: 'Jobs', icon: Database, count: jobs.length },
                 { id: 'files', label: 'Files', icon: FileText, count: recentFiles.length },
                 { id: 'settings', label: 'Settings', icon: Settings }
@@ -1271,7 +1378,185 @@ export const AdminDashboard = () => {
       <div className="container mx-auto px-4 py-6 bg-gray-50 dark:bg-gray-900">
         {selectedTab === 'overview' && (
           <div className="space-y-6">
+            {/* Existing overview content (stats, activity, etc.) stays below */}
+          </div>
+        )}
 
+        {selectedTab === 'lightsail' && (
+          <div className="space-y-6">
+            {/* Lightsail Health tab */}
+            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                <div className="flex items-center justify-between mb-3">
+                  <h3 className="text-lg font-semibold flex items-center gap-2">
+                    <Monitor className="h-5 w-5 text-green-500" />
+                    Lightsail Health
+                  </h3>
+                  <button
+                    onClick={async () => {
+                      // Lightweight re-check using existing effect logic
+                      try {
+                        setApiHealth((prev) => ({ ...prev, loading: true, error: null }));
+                        const response = await fetch(`${apiBaseUrl}/admin/health`, {
+                          headers: apiKey ? { 'x-api-key': apiKey } : undefined,
+                        });
+                        const data = await response.json().catch(() => ({}));
+                        if (!response.ok) {
+                          throw new Error(data?.message || `Status ${response.status}`);
+                        }
+        setApiHealth({
+          loading: false,
+          lastChecked: new Date().toISOString(),
+          error: null,
+          nodeApi: data.nodeApi || null,
+          pythonApi: data.pythonApi || null,
+          storage: data.storage
+            ? {
+                totalBytes: data.storage.totalBytes || 0,
+                uploadBytes: data.storage.uploadDir?.bytes || 0,
+                outputBytes: data.storage.outputDir?.bytes || 0,
+                uploadFiles: data.storage.uploadDir?.files || 0,
+                outputFiles: data.storage.outputDir?.files || 0,
+              }
+            : undefined,
+        });
+                      } catch (error: any) {
+                        setApiHealth((prev) => ({
+                          ...prev,
+                          loading: false,
+                          error: error?.message || 'Failed to refresh health',
+                          lastChecked: new Date().toISOString(),
+                        }));
+                      }
+                    }}
+                    disabled={apiHealth.loading || !apiBaseUrl}
+                    className="inline-flex items-center gap-1 px-3 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${apiHealth.loading ? 'animate-spin' : ''}`} />
+                    Check
+                  </button>
+                </div>
+                <div className="space-y-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">Node API</span>
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                      apiHealth.nodeApi?.status === 'ok'
+                        ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+                        : 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                    }`}>
+                      {apiHealth.nodeApi?.status || 'unknown'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">Python API</span>
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                      apiHealth.pythonApi?.status === 'ok'
+                        ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+                        : apiHealth.pythonApi?.status
+                        ? 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                        : 'bg-gray-100 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+                    }`}>
+                      {apiHealth.pythonApi?.status || 'unknown'}
+                    </span>
+                  </div>
+                  {apiHealth.pythonApi?.responseTimeMs !== undefined && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-500 dark:text-gray-400">Python latency</span>
+                      <span className="font-mono text-gray-900 dark:text-gray-100">
+                        {apiHealth.pythonApi.responseTimeMs}ms
+                      </span>
+                    </div>
+                  )}
+                  <div className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                    Last checked:{' '}
+                    {apiHealth.lastChecked
+                      ? new Date(apiHealth.lastChecked).toLocaleTimeString()
+                      : 'not yet'}
+                  </div>
+                  {apiHealth.error && (
+                    <div className="mt-2 text-xs text-red-600 dark:text-red-400 flex items-start gap-1">
+                      <AlertTriangle className="h-3 w-3 mt-0.5" />
+                      <span>{apiHealth.error}</span>
+                    </div>
+                  )}
+              </div>
+            </div>
+
+            {/* Resource & Disk Usage */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Resource usage */}
+              <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                  <Activity className="h-5 w-5 text-blue-500" />
+                  Resource usage
+                </h3>
+                <div className="space-y-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">Node memory</span>
+                    <span className="font-mono text-gray-900 dark:text-gray-100">
+                      {apiHealth.nodeApi?.memoryMb !== undefined
+                        ? `${apiHealth.nodeApi.memoryMb} MB`
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">Node uptime</span>
+                    <span className="font-mono text-gray-900 dark:text-gray-100">
+                      {apiHealth.nodeApi?.uptimeSeconds !== undefined
+                        ? `${Math.floor(apiHealth.nodeApi.uptimeSeconds / 60)} min`
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500 dark:text-gray-400">Python latency</span>
+                    <span className="font-mono text-gray-900 dark:text-gray-100">
+                      {apiHealth.pythonApi?.responseTimeMs !== undefined
+                        ? `${apiHealth.pythonApi.responseTimeMs} ms`
+                        : '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Disk usage */}
+              <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+                <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
+                  <HardDrive className="h-5 w-5 text-purple-500" />
+                  Disk usage (/tmp)
+                </h3>
+                {apiHealth.storage ? (
+                  <div className="space-y-3 text-sm">
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-500 dark:text-gray-400">Uploads</span>
+                      <span className="font-mono text-gray-900 dark:text-gray-100">
+                        {formatFileSize(apiHealth.storage.uploadBytes)} ({apiHealth.storage.uploadFiles} files)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-gray-500 dark:text-gray-400">Outputs</span>
+                      <span className="font-mono text-gray-900 dark:text-gray-100">
+                        {formatFileSize(apiHealth.storage.outputBytes)} ({apiHealth.storage.outputFiles} files)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-gray-200 dark:border-gray-700 pt-3 mt-2">
+                      <span className="text-gray-500 dark:text-gray-400">Total</span>
+                      <span className="font-mono text-gray-900 dark:text-gray-100">
+                        {formatFileSize(apiHealth.storage.totalBytes)}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-500 dark:text-gray-400">
+                    Run a health check to load disk usage.
+                  </p>
+                )}
+              </div>
+            </div>
+
+          </div>
+        )}
+
+        {selectedTab === 'overview' && (
+          <div className="space-y-6">
             {/* Advanced Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
               <div className="bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-900/20 dark:to-blue-800/20 p-6 rounded-xl border border-blue-200 dark:border-blue-800">

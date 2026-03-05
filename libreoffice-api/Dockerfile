@@ -3,13 +3,15 @@ FROM ubuntu:24.04
 # Prevent interactive prompts during install
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install LibreOffice, Ghostscript, Node.js
+# Install LibreOffice, Ghostscript, Java, Node.js
 RUN apt-get update && apt-get install -y \
     libreoffice-core \
     libreoffice-writer \
     libreoffice-calc \
     libreoffice-impress \
+    libreoffice-draw \
     ghostscript \
+    default-jre-headless \
     fonts-liberation \
     fonts-dejavu \
     fonts-noto \
