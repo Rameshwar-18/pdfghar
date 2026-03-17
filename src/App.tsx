@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import { cleanupService } from "./lib/cleanupService";
 import { fileExpirationService } from "./lib/fileExpirationService";
@@ -29,27 +29,22 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-const App = () => {
-  // Initialize cleanup services on app start
+function ScrollToTop() {
+  const { pathname } = useLocation();
   useEffect(() => {
-    console.log('Initializing cleanup services...');
-    
-    // Check localStorage for saved service states
-    const savedFileExpirationState = localStorage.getItem('fileExpirationServiceRunning');
-    const savedAutoCleanupState = localStorage.getItem('autoCleanupServiceRunning');
-    
-    // Start services based on saved state (default to true if no saved state)
-    if (savedAutoCleanupState !== 'false') {
-      cleanupService.startAutoCleanup(30); // Every 30 minutes
-    }
-    
-    if (savedFileExpirationState !== 'false') {
-      fileExpirationService.startExpirationCleanup(30); // Every 30 seconds
-    }
-    
-    // Cleanup on unmount
+    requestAnimationFrame(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    });
+  }, [pathname]);
+  return null;
+}
+
+const App = () => {
+  useEffect(() => {
+    cleanupService.startAutoCleanup(30);
+    fileExpirationService.startExpirationCleanup(60);
+
     return () => {
-      console.log('Stopping cleanup services...');
       cleanupService.stopAutoCleanup();
       fileExpirationService.stopExpirationCleanup();
     };
@@ -61,6 +56,7 @@ const App = () => {
         <Toaster />
         <Sonner />
         <BrowserRouter>
+          <ScrollToTop />
           <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/pdf-to-jpg" element={<PDFToJPG />} />

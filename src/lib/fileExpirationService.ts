@@ -81,19 +81,14 @@ export class FileExpirationService {
   /**
    * Start the automatic cleanup service
    */
-  startExpirationCleanup(intervalSeconds: number = 30): void {
+  startExpirationCleanup(intervalSeconds: number = 60): void {
     if (this.isRunning) {
-      console.log('File expiration service is already running');
       return;
     }
 
     this.isRunning = true;
-    console.log(`Starting file expiration cleanup service (every ${intervalSeconds} seconds)`);
 
-    // Run cleanup immediately
-    this.performExpirationCleanup();
-
-    // Set up interval
+    // Don't run immediately — wait for the first interval to avoid startup errors
     this.expirationInterval = setInterval(() => {
       this.performExpirationCleanup();
     }, intervalSeconds * 1000);
@@ -117,50 +112,29 @@ export class FileExpirationService {
   private async performExpirationCleanup(): Promise<void> {
     try {
       const cutoffTime = new Date(Date.now() - this.EXPIRATION_TIME_MS);
-      
-      // Get files older than 1 minute
+
       const { data: expiredFiles, error: fetchError } = await databaseService.supabase
         .from('file_uploads')
         .select('id, file_path, file_name, created_at')
         .lt('created_at', cutoffTime.toISOString());
 
-      if (fetchError) {
-        console.error('Error fetching expired files:', fetchError);
-        return;
-      }
+      if (fetchError) return;
+      if (!expiredFiles || expiredFiles.length === 0) return;
 
-      if (!expiredFiles || expiredFiles.length === 0) {
-        return;
-      }
+      console.log(`Deleting ${expiredFiles.length} expired file(s)`);
 
-      console.log(`Found ${expiredFiles.length} files older than 1 minute to delete`);
-
-      // Delete files from storage
       const filePaths = expiredFiles.map(file => file.file_path);
-      const { error: deleteError } = await databaseService.supabase.storage
+      await databaseService.supabase.storage
         .from('pdf-files')
         .remove(filePaths);
 
-      if (deleteError) {
-        console.error('Error deleting expired files from storage:', deleteError);
-        return;
-      }
-
-      // Delete file records from database
       const fileIds = expiredFiles.map(file => file.id);
-      const { error: dbError } = await databaseService.supabase
+      await databaseService.supabase
         .from('file_uploads')
         .delete()
         .in('id', fileIds);
-
-      if (dbError) {
-        console.error('Error deleting expired file records:', dbError);
-        return;
-      }
-
-      console.log(`Successfully deleted ${expiredFiles.length} expired files`);
-    } catch (error) {
-      console.error('Error during expiration cleanup:', error);
+    } catch {
+      // Silently ignore — will retry on next interval
     }
   }
 
@@ -252,7 +226,7 @@ export class FileExpirationService {
   } {
     return {
       isRunning: this.isRunning,
-      intervalSeconds: this.expirationInterval ? 30 : undefined,
+      intervalSeconds: this.expirationInterval ? 60 : undefined,
       expirationTimeMs: this.EXPIRATION_TIME_MS
     };
   }

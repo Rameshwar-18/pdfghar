@@ -9,19 +9,43 @@ const rateLimit = require('express-rate-limit');
 const archiver = require('archiver');
 const http = require('http');
 const FormData = require('form-data');
+const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.API_KEY || 'change-this-to-a-secure-key';
+const API_KEY = process.env.API_KEY;
 const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS || '*';
-const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
+const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
 const PYTHON_API_URL = process.env.PYTHON_API_URL || 'http://python-api:3001';
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!API_KEY) {
+  console.error('API_KEY environment variable is required');
+  process.exit(1);
+}
+
+let supabase = null;
+if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+  try {
+    supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+      auth: { persistSession: false }
+    });
+    console.log('Supabase client initialized for job logging');
+  } catch (e) {
+    console.error('Failed to initialize Supabase client:', e.message);
+    supabase = null;
+  }
+} else {
+  console.warn('Supabase URL or service role key not set; conversion jobs will not be logged to Supabase');
+}
 
 // CORS setup
 app.use(cors({
   origin: ALLOWED_ORIGINS === '*' ? '*' : ALLOWED_ORIGINS.split(','),
   methods: ['GET', 'POST'],
   allowedHeaders: ['Content-Type', 'x-api-key'],
+  exposedHeaders: ['X-Original-Name', 'X-Original-Size', 'X-Compressed-Size', 'X-Savings-Percent', 'Content-Disposition'],
 }));
 
 // Rate limiting: 100 requests per 15 minutes per IP
@@ -115,6 +139,76 @@ function getDirectoryStats(dirPath) {
   } catch (e) {
     console.error('Error calculating directory stats for', dirPath, e.message);
     return { bytes: 0, files: 0 };
+  }
+}
+
+// Supabase logging helpers (use existing public.file_processing_jobs table)
+async function logJobStart(conversionType, req, jobId, inputPathAbs) {
+  if (!supabase) return null;
+  try {
+    let size = null;
+    try {
+      const stat = fs.statSync(inputPathAbs);
+      size = stat.size;
+    } catch {
+      // ignore
+    }
+
+    const inputFiles = [{
+      name: req.file?.originalname || null,
+      path: inputPathAbs,
+      size,
+      mimeType: req.file?.mimetype || null,
+    }];
+
+    const parameters = {
+      conversionType,
+      jobId,
+    };
+
+    const { data, error } = await supabase
+      .from('file_processing_jobs')
+      .insert({
+        job_type: conversionType,
+        status: 'processing',
+        input_files: inputFiles,
+        parameters,
+      })
+      .select('id')
+      .single();
+
+    if (error) throw error;
+    return data.id;
+  } catch (e) {
+    console.error(`[${jobId}] Failed to log job start to Supabase:`, e.message);
+    return null;
+  }
+}
+
+async function logJobComplete(dbJobId, status, jobId, outputFiles, errorMessage) {
+  if (!supabase || !dbJobId) return;
+  try {
+    const now = new Date().toISOString();
+    const patch = {
+      status,
+      updated_at: now,
+    };
+
+    if (Array.isArray(outputFiles)) {
+      patch.output_files = outputFiles;
+    }
+    if (errorMessage) {
+      patch.error_message = errorMessage;
+    }
+
+    const { error } = await supabase
+      .from('file_processing_jobs')
+      .update(patch)
+      .eq('id', dbJobId);
+
+    if (error) throw error;
+  } catch (e) {
+    console.error(`[${jobId}] Failed to log job completion to Supabase:`, e.message);
   }
 }
 
@@ -382,6 +476,226 @@ async function proxyToPythonService(filePath, conversionType, jobId) {
   });
 }
 
+// PDF Compression endpoint using Ghostscript
+app.post('/compress-pdf', upload.single('file'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'No file uploaded' });
+  }
+
+  const level = req.body.level || req.query.level || 'recommended';
+  const inputPath = req.file.path;
+  const inputPathAbs = path.resolve(inputPath);
+  const jobId = path.basename(path.dirname(inputPath));
+  const jobOutputDir = path.resolve(path.join(outputDir, jobId));
+  fs.mkdirSync(jobOutputDir, { recursive: true });
+
+  const originalName = path.parse(req.file.originalname).name;
+  const outputFileName = originalName + '_compressed.pdf';
+  const outputPath = path.join(jobOutputDir, outputFileName);
+
+  let dbJobId = null;
+  try {
+    dbJobId = await logJobStart('compress-pdf', req, jobId, inputPathAbs);
+  } catch {}
+
+  const settingsMap = {
+    extreme: '/screen',
+    recommended: '/ebook',
+    less: '/printer',
+  };
+  const pdfSettings = settingsMap[level] || '/ebook';
+
+  console.log(`[${jobId}] Compressing PDF with level: ${level} (${pdfSettings})`);
+
+  const args = [
+    '-sDEVICE=pdfwrite',
+    '-dCompatibilityLevel=1.4',
+    `-dPDFSETTINGS=${pdfSettings}`,
+    '-dNOPAUSE', '-dBATCH',
+    '-dCompressFonts=true',
+    '-dSubsetFonts=true',
+    '-dColorImageDownsampleType=/Bicubic',
+    '-dGrayImageDownsampleType=/Bicubic',
+    '-dMonoImageDownsampleType=/Bicubic',
+    `-sOutputFile=${outputPath}`,
+    inputPathAbs,
+  ];
+
+  try {
+    await new Promise((resolve, reject) => {
+      console.log(`[${jobId}] Running: gs ${args.join(' ')}`);
+      execFile('gs', args, { timeout: 120000 }, (error, stdout, stderr) => {
+        if (error) {
+          console.error(`[${jobId}] Ghostscript error:`, stderr || error.message);
+          reject(new Error(`Compression failed: ${stderr || error.message}`));
+        } else {
+          resolve(stdout);
+        }
+      });
+    });
+
+    if (!fs.existsSync(outputPath)) {
+      throw new Error('Compression produced no output file');
+    }
+
+    const originalSize = fs.statSync(inputPathAbs).size;
+    const compressedSize = fs.statSync(outputPath).size;
+    const savings = Math.max(0, Math.round((1 - compressedSize / originalSize) * 100));
+
+    console.log(`[${jobId}] Compression complete: ${originalSize} -> ${compressedSize} (${savings}% saved)`);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${outputFileName}"`);
+    res.setHeader('X-Original-Name', outputFileName);
+    res.setHeader('X-Original-Size', originalSize.toString());
+    res.setHeader('X-Compressed-Size', compressedSize.toString());
+    res.setHeader('X-Savings-Percent', savings.toString());
+
+    const fileStream = fs.createReadStream(outputPath);
+    fileStream.pipe(res);
+
+    fileStream.on('end', () => {
+      logJobComplete(dbJobId, 'completed', jobId, [{ name: outputFileName, path: outputPath, size: compressedSize }], null);
+      cleanup(path.dirname(inputPath), jobOutputDir);
+    });
+  } catch (error) {
+    console.error(`[${jobId}] Compression error:`, error.message);
+    logJobComplete(dbJobId, 'failed', jobId, null, error.message);
+    cleanup(path.dirname(inputPath), jobOutputDir);
+    res.status(500).json({ error: error.message || 'Compression failed' });
+  }
+});
+
+// PDF Split endpoint using Ghostscript
+app.post('/split-pdf', upload.single('file'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'No file uploaded' });
+  }
+
+  const inputPath = req.file.path;
+  const inputPathAbs = path.resolve(inputPath);
+  const jobId = path.basename(path.dirname(inputPath));
+  const jobOutputDir = path.resolve(path.join(outputDir, jobId));
+  fs.mkdirSync(jobOutputDir, { recursive: true });
+
+  let ranges = [];
+  let mergeRanges = false;
+  try {
+    ranges = JSON.parse(req.body.ranges || '[]');
+    mergeRanges = req.body.mergeRanges === 'true';
+  } catch {
+    return res.status(400).json({ error: 'Invalid ranges format' });
+  }
+
+  if (!ranges.length) {
+    return res.status(400).json({ error: 'No page ranges specified' });
+  }
+
+  let dbJobId = null;
+  try {
+    dbJobId = await logJobStart('split-pdf', req, jobId, inputPathAbs);
+  } catch {}
+
+  console.log(`[${jobId}] Splitting PDF with ${ranges.length} range(s), merge=${mergeRanges}`);
+
+  try {
+    const originalName = path.parse(req.file.originalname).name;
+    const outputFiles = [];
+
+    if (mergeRanges) {
+      // Merge all ranges into a single PDF
+      const pageList = ranges.map(r => `${r.from}-${r.to}`).join(',');
+      const outputFileName = `${originalName}_split.pdf`;
+      const outputPath = path.join(jobOutputDir, outputFileName);
+
+      const args = [
+        '-sDEVICE=pdfwrite', '-dNOPAUSE', '-dBATCH',
+        `-dFirstPage=${ranges[0].from}`, `-dLastPage=${ranges[ranges.length - 1].to}`,
+        `-sPageList=${pageList}`,
+        `-sOutputFile=${outputPath}`,
+        inputPathAbs,
+      ];
+
+      await new Promise((resolve, reject) => {
+        console.log(`[${jobId}] Running: gs ${args.join(' ')}`);
+        execFile('gs', args, { timeout: 120000 }, (error, stdout, stderr) => {
+          if (error) reject(new Error(`Split failed: ${stderr || error.message}`));
+          else resolve(stdout);
+        });
+      });
+
+      outputFiles.push(outputFileName);
+    } else {
+      // Create separate PDFs for each range
+      for (let i = 0; i < ranges.length; i++) {
+        const range = ranges[i];
+        const outputFileName = `${originalName}_pages_${range.from}-${range.to}.pdf`;
+        const outputFilePath = path.join(jobOutputDir, outputFileName);
+
+        const args = [
+          '-sDEVICE=pdfwrite', '-dNOPAUSE', '-dBATCH',
+          `-dFirstPage=${range.from}`, `-dLastPage=${range.to}`,
+          `-sOutputFile=${outputFilePath}`,
+          inputPathAbs,
+        ];
+
+        await new Promise((resolve, reject) => {
+          console.log(`[${jobId}] Running: gs ${args.join(' ')}`);
+          execFile('gs', args, { timeout: 120000 }, (error, stdout, stderr) => {
+            if (error) reject(new Error(`Split failed for range ${range.from}-${range.to}: ${stderr || error.message}`));
+            else resolve(stdout);
+          });
+        });
+
+        outputFiles.push(outputFileName);
+      }
+    }
+
+    if (outputFiles.length === 1) {
+      // Single file — send directly
+      const filePath = path.join(jobOutputDir, outputFiles[0]);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${outputFiles[0]}"`);
+      res.setHeader('X-Original-Name', outputFiles[0]);
+
+      const fileStream = fs.createReadStream(filePath);
+      fileStream.pipe(res);
+      fileStream.on('end', () => {
+        logJobComplete(dbJobId, 'completed', jobId, outputFiles.map(f => ({ name: f })), null);
+        cleanup(path.dirname(inputPath), jobOutputDir);
+      });
+    } else {
+      // Multiple files — send as ZIP
+      const zipName = `${originalName}_split.zip`;
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
+      res.setHeader('X-Original-Name', zipName);
+
+      const archive = archiver('zip', { zlib: { level: 9 } });
+      archive.on('error', (err) => {
+        console.error(`[${jobId}] Archive error:`, err);
+        res.status(500).json({ error: 'Failed to create archive' });
+      });
+      archive.pipe(res);
+
+      outputFiles.forEach(file => {
+        archive.file(path.join(jobOutputDir, file), { name: file });
+      });
+
+      archive.finalize();
+      archive.on('end', () => {
+        logJobComplete(dbJobId, 'completed', jobId, outputFiles.map(f => ({ name: f })), null);
+        cleanup(path.dirname(inputPath), jobOutputDir);
+      });
+    }
+  } catch (error) {
+    console.error(`[${jobId}] Split error:`, error.message);
+    logJobComplete(dbJobId, 'failed', jobId, null, error.message);
+    cleanup(path.dirname(inputPath), jobOutputDir);
+    res.status(500).json({ error: error.message || 'Split failed' });
+  }
+});
+
 // Generic conversion endpoint
 app.post('/convert/:type', upload.single('file'), async (req, res) => {
   const conversionType = req.params.type;
@@ -402,6 +716,13 @@ app.post('/convert/:type', upload.single('file'), async (req, res) => {
   // Unique user profile per job to prevent lock conflicts
   const userProfile = `/tmp/lo-profile-${jobId}`;
   fs.mkdirSync(jobOutputDir, { recursive: true });
+  let dbJobId = null;
+
+  try {
+    dbJobId = await logJobStart(conversionType, req, jobId, inputPathAbs);
+  } catch {
+    // already logged inside helper
+  }
   
   console.log(`[${jobId}] Input: ${inputPathAbs}`);
   console.log(`[${jobId}] Output dir: ${jobOutputDir}`);
@@ -430,6 +751,9 @@ app.post('/convert/:type', upload.single('file'), async (req, res) => {
         
         // Stream the response from Python service directly to client
         pythonResponse.pipe(res);
+
+        // We don't know final output file path from Python, but mark job as completed
+        logJobComplete(dbJobId, 'completed', jobId, null, null);
         
         // Cleanup after streaming
         pythonResponse.on('end', () => {
@@ -577,6 +901,24 @@ app.post('/convert/:type', upload.single('file'), async (req, res) => {
 
       console.log(`[${jobId}] Creating ZIP with ${matchingFiles.length} files`);
 
+      // Prepare output file metadata for logging
+      const outputMeta = matchingFiles.map(file => {
+        const filePath = path.join(jobOutputDir, file);
+        let size = null;
+        try {
+          const stat = fs.statSync(filePath);
+          size = stat.size;
+        } catch {
+          // ignore
+        }
+        return {
+          name: file,
+          path: filePath,
+          size,
+          mimeType: 'image/png',
+        };
+      });
+
       // Create ZIP archive
       res.setHeader('Content-Type', 'application/zip');
       res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
@@ -601,6 +943,7 @@ app.post('/convert/:type', upload.single('file'), async (req, res) => {
 
       // Cleanup after sending
       archive.on('end', () => {
+        logJobComplete(dbJobId, 'completed', jobId, outputMeta, null);
         cleanup(path.dirname(inputPath), jobOutputDir, userProfile);
       });
 
@@ -608,6 +951,20 @@ app.post('/convert/:type', upload.single('file'), async (req, res) => {
       // Single file output
       const outputFile = outputFiles[0];
       const outputPath = path.join(jobOutputDir, outputFile);
+
+      // Prepare output metadata for logging
+      let outputMeta = null;
+      try {
+        const stat = fs.statSync(outputPath);
+        outputMeta = [{
+          name: outputFile,
+          path: outputPath,
+          size: stat.size,
+          mimeType: conversion.mimeType,
+        }];
+      } catch {
+        // ignore
+      }
 
       // Send file
       res.setHeader('Content-Type', conversion.mimeType);
@@ -619,12 +976,14 @@ app.post('/convert/:type', upload.single('file'), async (req, res) => {
 
       // Cleanup after sending
       fileStream.on('end', () => {
+        logJobComplete(dbJobId, 'completed', jobId, outputMeta, null);
         cleanup(path.dirname(inputPath), jobOutputDir, userProfile);
       });
     }
 
   } catch (error) {
     console.error(`[${jobId}] Conversion error:`, error.message);
+    logJobComplete(dbJobId, 'failed', jobId, null, error.message || 'Conversion failed');
     cleanup(path.dirname(inputPath), jobOutputDir, userProfile);
     res.status(500).json({ error: error.message || 'Conversion failed' });
   }
@@ -683,7 +1042,7 @@ setInterval(() => {
 app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
-      return res.status(413).json({ error: 'File too large. Maximum size is 50MB.' });
+      return res.status(413).json({ error: 'File too large. Maximum size is 25MB.' });
     }
   }
   console.error('Unhandled error:', err);

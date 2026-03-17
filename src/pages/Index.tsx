@@ -1,184 +1,186 @@
 import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { ToolCard } from "@/components/ToolCard";
-import { FileImage, FileType, Image, FileText, Lock, Shrink, FileEdit } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useState } from "react";
+import {
+  FileImage, FileType, Image, FileText, Lock, Shrink,
+  Merge, Scissors, RotateCw, Droplets, Globe, FileCheck,
+  Shield, Zap, CheckCircle2, Smartphone
+} from "lucide-react";
+
+type Category = "all" | "organize" | "convert" | "security";
+
+const categories: { key: Category; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "organize", label: "Organize PDF" },
+  { key: "convert", label: "Convert PDF" },
+  { key: "security", label: "PDF Security" },
+];
+
+const tools: { title: string; description: string; icon: typeof FileText; to: string; color: string; category: Category[] }[] = [
+  { title: "Merge PDF", description: "Combine PDFs in the order you want with the easiest PDF merger available.", icon: Merge, to: "/merge-pdf", color: "hsl(130 55% 48%)", category: ["organize"] },
+  { title: "Split PDF", description: "Separate one page or a whole set for easy conversion into independent PDF files.", icon: Scissors, to: "/split-pdf", color: "hsl(262 70% 58%)", category: ["organize"] },
+  { title: "Compress PDF", description: "Reduce file size while optimizing for maximal PDF quality.", icon: Shrink, to: "/compress-pdf", color: "hsl(200 85% 50%)", category: ["organize"] },
+  { title: "PDF to Word", description: "Easily convert your PDF files into easy to edit DOC and DOCX documents. The converted WORD document is almost 100% accurate.", icon: FileText, to: "/pdf-to-word", color: "hsl(215 75% 55%)", category: ["convert"] },
+  { title: "PDF to PowerPoint", description: "Turn your PDF files into easy to edit PPT and PPTX slideshows.", icon: FileType, to: "/pdf-to-ppt", color: "hsl(25 90% 55%)", category: ["convert"] },
+  { title: "PDF to Excel", description: "Pull data straight from PDFs into Excel spreadsheets in a few short seconds.", icon: FileType, to: "/pdf-to-excel", color: "hsl(145 65% 42%)", category: ["convert"] },
+  { title: "Word to PDF", description: "Make DOC and DOCX files easy to read by converting them to PDF.", icon: FileText, to: "/word-to-pdf", color: "hsl(215 75% 55%)", category: ["convert"] },
+  { title: "PowerPoint to PDF", description: "Make PPT and PPTX slideshows easy to view by converting them to PDF.", icon: FileType, to: "/ppt-to-pdf", color: "hsl(25 90% 55%)", category: ["convert"] },
+  { title: "Excel to PDF", description: "Make EXCEL spreadsheets easy to read by converting them to PDF.", icon: FileType, to: "/excel-to-pdf", color: "hsl(145 65% 42%)", category: ["convert"] },
+  { title: "PDF to JPG", description: "Convert each PDF page into a JPG or extract all images contained in a PDF.", icon: FileImage, to: "/pdf-to-jpg", color: "hsl(45 95% 55%)", category: ["convert"] },
+  { title: "JPG to PDF", description: "Convert JPG images to PDF in seconds. Easily adjust orientation and margins.", icon: Image, to: "/jpg-to-pdf", color: "hsl(45 95% 55%)", category: ["convert"] },
+  { title: "HTML to PDF", description: "Convert webpages in HTML to PDF. Copy and paste the URL of the page you want and convert it to PDF with a click.", icon: Globe, to: "/html-to-pdf", color: "hsl(340 75% 55%)", category: ["convert"] },
+  { title: "Rotate PDF", description: "Rotate your PDFs the way you need them. You can even rotate multiple PDFs at once!", icon: RotateCw, to: "/rotate-pdf", color: "hsl(170 60% 45%)", category: ["organize"] },
+  { title: "Watermark", description: "Stamp an image or text over your PDF in seconds. Choose the typography, transparency and position.", icon: Droplets, to: "/watermark-pdf", color: "hsl(280 60% 55%)", category: ["security"] },
+  { title: "Unlock PDF", description: "Remove PDF password security, giving you the freedom to use your PDFs as you want.", icon: Lock, to: "/unlock-pdf", color: "hsl(35 85% 50%)", category: ["security"] },
+  { title: "PDF to PDF/A", description: "Transform your PDF to PDF/A, the ISO-standardized version of PDF for long-term archiving.", icon: FileCheck, to: "/pdf-to-pdfa", color: "hsl(190 70% 45%)", category: ["convert"] },
+];
 
 const Index = () => {
-  const convertToPdf = [
-    {
-      title: "JPG to PDF",
-      description: "Convert JPG images to PDF",
-      icon: Image,
-      to: "/jpg-to-pdf",
-      color: "linear-gradient(135deg, hsl(45 90% 60%), hsl(60 90% 70%))",
-    },
-    {
-      title: "WORD to PDF",
-      description: "Convert Word documents to PDF",
-      icon: FileText,
-      to: "/word-to-pdf",
-      color: "linear-gradient(135deg, hsl(210 70% 60%), hsl(230 80% 70%))",
-    },
-    {
-      title: "POWERPOINT to PDF",
-      description: "Convert PowerPoint to PDF",
-      icon: FileType,
-      to: "/ppt-to-pdf",
-      color: "linear-gradient(135deg, hsl(10 80% 60%), hsl(30 85% 70%))",
-    },
-    {
-      title: "EXCEL to PDF",
-      description: "Convert Excel spreadsheets to PDF",
-      icon: FileType,
-      to: "/excel-to-pdf",
-      color: "linear-gradient(135deg, hsl(130 70% 50%), hsl(150 80% 60%))",
-    },
-    {
-      title: "HTML to PDF",
-      description: "Convert HTML files to PDF",
-      icon: FileType,
-      to: "/html-to-pdf",
-      color: "linear-gradient(135deg, hsl(25 90% 60%), hsl(45 90% 70%))",
-    },
-  ];
+  const [activeCategory, setActiveCategory] = useState<Category>("all");
 
-  const convertFromPdf = [
-    {
-      title: "PDF to JPG",
-      description: "Convert PDF pages to JPG images",
-      icon: FileImage,
-      to: "/pdf-to-jpg",
-      color: "linear-gradient(135deg, hsl(30 90% 60%), hsl(50 90% 70%))",
-    },
-    {
-      title: "PDF to WORD",
-      description: "Convert PDF to Word document",
-      icon: FileText,
-      to: "/pdf-to-word",
-      color: "linear-gradient(135deg, hsl(215 70% 60%), hsl(235 80% 70%))",
-    },
-    {
-      title: "PDF to POWERPOINT",
-      description: "Convert PDF to PowerPoint",
-      icon: FileType,
-      to: "/pdf-to-ppt",
-      color: "linear-gradient(135deg, hsl(15 80% 60%), hsl(35 85% 70%))",
-    },
-    {
-      title: "PDF to EXCEL",
-      description: "Convert PDF to Excel spreadsheet",
-      icon: FileType,
-      to: "/pdf-to-excel",
-      color: "linear-gradient(135deg, hsl(135 70% 50%), hsl(155 80% 60%))",
-    },
-    {
-      title: "PDF to PDF/A",
-      description: "Convert PDF to PDF/A format",
-      icon: FileType,
-      to: "/pdf-to-pdfa",
-      color: "linear-gradient(135deg, hsl(220 70% 60%), hsl(240 80% 70%))",
-    },
-  ];
+  const filteredTools = activeCategory === "all"
+    ? tools
+    : tools.filter((t) => t.category.includes(activeCategory));
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col bg-background">
       <Header />
       <Hero />
-      
-      <section id="tools" className="py-20 bg-background">
+
+      {/* Category Tabs + Tools Grid */}
+      <section id="tools" className="pb-16 md:pb-20">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">
-              PDF Conversion Tools
+          {/* Category pills */}
+          <div className="flex flex-wrap justify-center gap-2.5 mb-8">
+            {categories.map((cat) => (
+              <button
+                key={cat.key}
+                onClick={() => setActiveCategory(cat.key)}
+                className={`px-5 py-2 rounded-full text-sm font-medium border transition-smooth ${
+                  activeCategory === cat.key
+                    ? "bg-foreground text-background border-foreground"
+                    : "bg-transparent text-muted-foreground border-border hover:border-foreground/30 hover:text-foreground"
+                }`}
+              >
+                {cat.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Tools Grid - 5 columns like iLovePDF */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 max-w-[1200px] mx-auto">
+            {filteredTools.map((tool) => (
+              <ToolCard key={tool.to} {...tool} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Trust Section */}
+      <section className="py-16 md:py-20 bg-muted/40">
+        <div className="container mx-auto px-4">
+          <div className="text-center mb-12">
+            <h2 className="text-2xl md:text-3xl font-bold mb-2">
+              The PDF software trusted by thousands of users
             </h2>
-            <p className="text-xl text-muted-foreground max-w-2xl mx-auto">
-              Convert files to and from PDF format
+            <p className="text-muted-foreground max-w-lg mx-auto">
+              WeLovePDF is your number one web app for editing PDF with ease.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 max-w-7xl mx-auto">
-            {/* Convert TO PDF Column */}
-            <div className="space-y-6">
-              <div className="text-center mb-8">
-                <h3 className="text-2xl font-bold mb-2 text-primary">
-                  CONVERT TO PDF
-                </h3>
-                <p className="text-muted-foreground">
-                  Convert various file formats to PDF
-                </p>
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
+            {[
+              { icon: Zap, color: "text-primary", bg: "bg-primary/10", title: "Fast & Efficient", desc: "Lightning-fast processing powered by modern web technologies." },
+              { icon: Shield, color: "text-green-600", bg: "bg-green-500/10", title: "Secure & Private", desc: "Files are processed securely and never permanently stored on our servers." },
+              { icon: CheckCircle2, color: "text-blue-600", bg: "bg-blue-500/10", title: "Easy to Use", desc: "Simple, intuitive interface. No technical knowledge required." },
+              { icon: FileText, color: "text-purple-600", bg: "bg-purple-500/10", title: "16+ PDF Tools", desc: "From conversion to security, every PDF tool you need in one place." },
+              { icon: Smartphone, color: "text-orange-600", bg: "bg-orange-500/10", title: "Works Everywhere", desc: "Use on any device — desktop, tablet, or mobile. No installation." },
+              { icon: Lock, color: "text-rose-600", bg: "bg-rose-500/10", title: "Privacy First", desc: "Files are automatically deleted after processing. Your privacy matters." },
+            ].map((item) => (
+              <div key={item.title} className="text-center space-y-3">
+                <div className={`w-12 h-12 rounded-xl ${item.bg} flex items-center justify-center mx-auto`}>
+                  <item.icon className={`h-6 w-6 ${item.color}`} />
+                </div>
+                <h3 className="font-bold text-sm">{item.title}</h3>
+                <p className="text-muted-foreground text-xs leading-relaxed">{item.desc}</p>
               </div>
-              <div className="space-y-4">
-                {convertToPdf.map((tool) => (
-                  <ToolCard key={tool.title} {...tool} />
-                ))}
-              </div>
-            </div>
-
-            {/* Convert FROM PDF Column */}
-            <div className="space-y-6">
-              <div className="text-center mb-8">
-                <h3 className="text-2xl font-bold mb-2 text-primary">
-                  CONVERT FROM PDF
-                </h3>
-                <p className="text-muted-foreground">
-                  Convert PDF files to other formats
-                </p>
-              </div>
-              <div className="space-y-4">
-                {convertFromPdf.map((tool) => (
-                  <ToolCard key={tool.title} {...tool} />
-                ))}
-              </div>
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
-
-      <section className="py-20 gradient-hero">
-        <div className="container mx-auto px-4 text-center">
-          <div className="max-w-3xl mx-auto">
-            <h2 className="text-3xl md:text-4xl font-bold mb-6">
-              Why Choose PDFTools?
-            </h2>
-            <div className="grid md:grid-cols-3 gap-8 mt-12">
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
-                  <Lock className="h-6 w-6 text-primary" />
-                </div>
-                <h3 className="font-semibold text-lg">Secure & Private</h3>
-                <p className="text-muted-foreground text-sm">
-                  All files are processed locally in your browser. Nothing is uploaded to our servers.
-                </p>
-              </div>
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
-                  <Shrink className="h-6 w-6 text-primary" />
-                </div>
-                <h3 className="font-semibold text-lg">Fast & Efficient</h3>
-                <p className="text-muted-foreground text-sm">
-                  Lightning-fast processing powered by modern web technologies.
-                </p>
-              </div>
-              <div className="space-y-3">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mx-auto">
-                  <FileEdit className="h-6 w-6 text-primary" />
-                </div>
-                <h3 className="font-semibold text-lg">Easy to Use</h3>
-                <p className="text-muted-foreground text-sm">
-                  Simple, intuitive interface. No technical knowledge required.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <footer className="border-t py-12 bg-card">
+      {/* Footer */}
+      <footer className="bg-[#1a1a2e] text-gray-300 pt-14 pb-8">
         <div className="container mx-auto px-4">
-          <div className="text-center text-muted-foreground">
-            <p className="mb-2">© 2025 PDFTools. All rights reserved.</p>
-            <p className="text-sm">Free online PDF tools for everyone</p>
+          {/* Top section - Logo & description */}
+          <div className="grid grid-cols-1 md:grid-cols-6 gap-10 mb-12">
+            <div className="md:col-span-2">
+              <Link to="/" className="flex items-center gap-2 mb-4">
+                <svg viewBox="0 0 32 32" className="w-8 h-8" fill="none">
+                  <rect width="32" height="32" rx="6" fill="hsl(217 91% 50%)" />
+                  <text x="16" y="22" textAnchor="middle" fill="white" fontSize="14" fontWeight="bold" fontFamily="Inter, sans-serif">♥</text>
+                </svg>
+                <span className="text-lg font-bold text-white">
+                  We<span className="text-blue-400">Love</span>PDF
+                </span>
+              </Link>
+              <p className="text-sm text-gray-400 leading-relaxed max-w-xs">
+                Your number one web app for editing PDFs with ease. Enjoy all the tools you need to work efficiently with your digital documents.
+              </p>
+            </div>
+
+            <div>
+              <h4 className="font-semibold text-white text-sm mb-4">Convert to PDF</h4>
+              <ul className="space-y-2.5">
+                <li><Link to="/word-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Word to PDF</Link></li>
+                <li><Link to="/ppt-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">PowerPoint to PDF</Link></li>
+                <li><Link to="/excel-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Excel to PDF</Link></li>
+                <li><Link to="/jpg-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">JPG to PDF</Link></li>
+                <li><Link to="/html-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">HTML to PDF</Link></li>
+              </ul>
+            </div>
+
+            <div>
+              <h4 className="font-semibold text-white text-sm mb-4">Convert from PDF</h4>
+              <ul className="space-y-2.5">
+                <li><Link to="/pdf-to-word" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to Word</Link></li>
+                <li><Link to="/pdf-to-ppt" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to PowerPoint</Link></li>
+                <li><Link to="/pdf-to-excel" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to Excel</Link></li>
+                <li><Link to="/pdf-to-jpg" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to JPG</Link></li>
+                <li><Link to="/pdf-to-pdfa" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to PDF/A</Link></li>
+              </ul>
+            </div>
+
+            <div>
+              <h4 className="font-semibold text-white text-sm mb-4">Organize</h4>
+              <ul className="space-y-2.5">
+                <li><Link to="/merge-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Merge PDF</Link></li>
+                <li><Link to="/split-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Split PDF</Link></li>
+                <li><Link to="/compress-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Compress PDF</Link></li>
+                <li><Link to="/rotate-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Rotate PDF</Link></li>
+              </ul>
+            </div>
+
+            <div>
+              <h4 className="font-semibold text-white text-sm mb-4">Company</h4>
+              <ul className="space-y-2.5">
+                <li><Link to="/about" className="text-sm text-gray-400 hover:text-white transition-smooth">About Us</Link></li>
+              </ul>
+            </div>
+          </div>
+
+          {/* Bottom bar */}
+          <div className="border-t border-white/10 pt-6 flex flex-col md:flex-row items-center justify-between gap-4">
+            <p className="text-xs text-gray-500">
+              © WeLovePDF {new Date().getFullYear()} ® · Your PDF Editor
+            </p>
+            <div className="flex items-center gap-6">
+              <Link to="/about" className="text-xs text-gray-500 hover:text-gray-300 transition-smooth">About</Link>
+              <span className="text-xs text-gray-500">Privacy Policy</span>
+              <span className="text-xs text-gray-500">Terms of Service</span>
+            </div>
           </div>
         </div>
       </footer>

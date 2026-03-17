@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "archiver": "^7.0.1",
+    "@supabase/supabase-js": "^2.48.0",
     "cors": "^2.8.5",
     "express": "^4.21.1",
     "express-rate-limit": "^7.4.1",

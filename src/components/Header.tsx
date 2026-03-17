@@ -1,26 +1,128 @@
-import { FileText, Sun, Moon, Menu, X } from "lucide-react";
-import { Link } from "react-router-dom";
-import { useState, useEffect } from "react";
+import {
+  Sun, Moon, Menu, X, ChevronDown,
+  FileText, FileImage, Image, FileType, Lock, Shrink,
+  RotateCw, Droplets, Merge, Scissors, Globe, FileCheck
+} from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import type { LucideIcon } from "lucide-react";
+
+interface ToolItem {
+  title: string;
+  to: string;
+  icon: LucideIcon;
+  color: string;
+}
+
+const organizeTools: ToolItem[] = [
+  { title: "Merge PDF", to: "/merge-pdf", icon: Merge, color: "#4caf50" },
+  { title: "Split PDF", to: "/split-pdf", icon: Scissors, color: "#7c4dff" },
+  { title: "Rotate PDF", to: "/rotate-pdf", icon: RotateCw, color: "#26a69a" },
+  { title: "Compress PDF", to: "/compress-pdf", icon: Shrink, color: "#29b6f6" },
+];
+
+const convertFromTools: ToolItem[] = [
+  { title: "PDF to Word", to: "/pdf-to-word", icon: FileText, color: "#2196f3" },
+  { title: "PDF to Excel", to: "/pdf-to-excel", icon: FileType, color: "#4caf50" },
+  { title: "PDF to PPT", to: "/pdf-to-ppt", icon: FileType, color: "#ff7043" },
+  { title: "PDF to JPG", to: "/pdf-to-jpg", icon: FileImage, color: "#ffa726" },
+  { title: "PDF to PDF/A", to: "/pdf-to-pdfa", icon: FileCheck, color: "#26c6da" },
+];
+
+const convertToTools: ToolItem[] = [
+  { title: "Word to PDF", to: "/word-to-pdf", icon: FileText, color: "#2196f3" },
+  { title: "Excel to PDF", to: "/excel-to-pdf", icon: FileType, color: "#4caf50" },
+  { title: "PPT to PDF", to: "/ppt-to-pdf", icon: FileType, color: "#ff7043" },
+  { title: "JPG to PDF", to: "/jpg-to-pdf", icon: Image, color: "#ffa726" },
+  { title: "HTML to PDF", to: "/html-to-pdf", icon: Globe, color: "#ec407a" },
+];
+
+const moreTools: ToolItem[] = [
+  { title: "Unlock PDF", to: "/unlock-pdf", icon: Lock, color: "#ffa726" },
+  { title: "Watermark PDF", to: "/watermark-pdf", icon: Droplets, color: "#ab47bc" },
+];
+
+const allToolsFlat = [...organizeTools, ...convertFromTools, ...convertToTools, ...moreTools];
+
+const convertDropdownTools = [
+  { title: "PDF to Word", to: "/pdf-to-word" },
+  { title: "PDF to PowerPoint", to: "/pdf-to-ppt" },
+  { title: "PDF to Excel", to: "/pdf-to-excel" },
+  { title: "PDF to JPG", to: "/pdf-to-jpg" },
+  { title: "Word to PDF", to: "/word-to-pdf" },
+  { title: "PowerPoint to PDF", to: "/ppt-to-pdf" },
+  { title: "Excel to PDF", to: "/excel-to-pdf" },
+  { title: "JPG to PDF", to: "/jpg-to-pdf" },
+  { title: "HTML to PDF", to: "/html-to-pdf" },
+  { title: "PDF to PDF/A", to: "/pdf-to-pdfa" },
+];
+
+const navLinks = [
+  { label: "MERGE PDF", to: "/merge-pdf" },
+  { label: "SPLIT PDF", to: "/split-pdf" },
+  { label: "COMPRESS PDF", to: "/compress-pdf" },
+];
+
+const ToolLink = ({ tool, isActive, onNavigate }: { tool: ToolItem; isActive: boolean; onNavigate?: () => void }) => {
+  const Icon = tool.icon;
+  return (
+    <Link
+      to={tool.to}
+      onClick={onNavigate}
+      className={`flex items-center gap-2.5 px-2 py-1.5 rounded-md transition-smooth hover:bg-muted/60 ${isActive ? "bg-primary/5" : ""}`}
+    >
+      <div
+        className="w-6 h-6 rounded flex items-center justify-center shrink-0"
+        style={{ backgroundColor: tool.color, color: "white" }}
+      >
+        <Icon className="h-3.5 w-3.5" />
+      </div>
+      <span className="text-sm text-foreground">{tool.title}</span>
+    </Link>
+  );
+};
 
 export const Header = () => {
   const [isDark, setIsDark] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isConvertOpen, setIsConvertOpen] = useState(false);
+  const [isAllToolsOpen, setIsAllToolsOpen] = useState(false);
+  const convertRef = useRef<HTMLDivElement>(null);
+  const convertMenuRef = useRef<HTMLDivElement>(null);
+  const allToolsRef = useRef<HTMLDivElement>(null);
+  const allToolsMenuRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
 
   useEffect(() => {
-    // Check for saved theme preference or default to light mode
     const savedTheme = localStorage.getItem('theme');
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    
     if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
       setIsDark(true);
       document.documentElement.classList.add('dark');
     }
   }, []);
 
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      const insideConvert = convertRef.current?.contains(target) || convertMenuRef.current?.contains(target);
+      const insideAllTools = allToolsRef.current?.contains(target) || allToolsMenuRef.current?.contains(target);
+      if (!insideConvert) setIsConvertOpen(false);
+      if (!insideAllTools) setIsAllToolsOpen(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+    setIsConvertOpen(false);
+    setIsAllToolsOpen(false);
+  }, [location.pathname]);
+
   const toggleTheme = () => {
     const newTheme = !isDark;
     setIsDark(newTheme);
-    
     if (newTheme) {
       document.documentElement.classList.add('dark');
       localStorage.setItem('theme', 'dark');
@@ -30,100 +132,228 @@ export const Header = () => {
     }
   };
 
-  const scrollToTools = () => {
-    // If we're not on the home page, navigate to home first
-    if (window.location.pathname !== '/') {
-      window.location.href = '/#tools';
-      return;
-    }
-    
-    // If we're on the home page, scroll to tools section
-    const toolsSection = document.getElementById('tools');
-    if (toolsSection) {
-      toolsSection.scrollIntoView({ behavior: 'smooth' });
-    }
+  const closeAllMenus = () => {
+    setIsConvertOpen(false);
+    setIsAllToolsOpen(false);
+    setIsMobileMenuOpen(false);
   };
 
+  const isActivePath = (path: string) => location.pathname === path;
+
   return (
-    <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-50">
-      <div className="container mx-auto px-4 py-4">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2 group">
-            <div className="p-2 rounded-lg gradient-primary shadow-glow group-hover:scale-110 transition-smooth">
-              <FileText className="h-6 w-6 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
-              PDFTools
+    <header className="border-b bg-background sticky top-0 z-50">
+      <div className="container mx-auto px-4">
+        <div className="flex items-center justify-between h-[60px]">
+          {/* Logo */}
+          <Link to="/" onClick={() => { closeAllMenus(); window.scrollTo(0, 0); }} className="flex items-center gap-2 shrink-0">
+            <svg viewBox="0 0 32 32" className="w-8 h-8" fill="none">
+              <rect width="32" height="32" rx="6" fill="hsl(217 91% 50%)" />
+              <text x="16" y="22" textAnchor="middle" fill="white" fontSize="14" fontWeight="bold" fontFamily="Inter, sans-serif">♥</text>
+            </svg>
+            <span className="text-lg font-bold text-foreground hidden sm:inline">
+              We<span className="text-primary">Love</span>PDF
             </span>
           </Link>
-          <div className="flex items-center gap-4">
-            {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center gap-6">
-              <button 
-                onClick={scrollToTools}
-                className="text-muted-foreground hover:text-foreground transition-smooth cursor-pointer"
+
+          {/* Desktop Nav */}
+          <nav className="hidden lg:flex items-center gap-2">
+            {navLinks.map((link) => (
+              <Link
+                key={link.to}
+                to={link.to}
+                className={`px-3 py-2 text-sm font-bold tracking-wide transition-smooth ${
+                  isActivePath(link.to) ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                }`}
               >
-                Convert PDF
-              </button>
-              <Link to="/about" className="text-muted-foreground hover:text-foreground transition-smooth">
-                About
+                {link.label}
               </Link>
-            </nav>
-            
-            {/* Theme Toggle Button */}
+            ))}
+
+            {/* CONVERT PDF dropdown */}
+            <div ref={convertRef} className="relative">
+              <button
+                onClick={() => { setIsConvertOpen(!isConvertOpen); setIsAllToolsOpen(false); }}
+                className={`flex items-center gap-1.5 px-3 py-2 text-sm font-bold tracking-wide transition-smooth ${
+                  [...convertToTools, ...convertFromTools].some(t => isActivePath(t.to)) ? "text-primary" : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                CONVERT PDF
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isConvertOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+
+            {/* ALL PDF TOOLS mega menu */}
+            <div ref={allToolsRef} className="relative">
+              <button
+                onClick={() => { setIsAllToolsOpen(!isAllToolsOpen); setIsConvertOpen(false); }}
+                className="flex items-center gap-1.5 px-3 py-2 text-sm font-bold tracking-wide text-muted-foreground hover:text-foreground transition-smooth"
+              >
+                ALL PDF TOOLS
+                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isAllToolsOpen ? 'rotate-180' : ''}`} />
+              </button>
+            </div>
+          </nav>
+
+          {/* Right side */}
+          <div className="flex items-center gap-2">
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-lg bg-muted hover:bg-muted/80 transition-smooth group"
+              className="p-2 rounded-lg hover:bg-muted/60 transition-smooth"
               aria-label="Toggle theme"
             >
-              {isDark ? (
-                <Sun className="h-5 w-5 text-yellow-500 group-hover:scale-110 transition-smooth" />
-              ) : (
-                <Moon className="h-5 w-5 text-slate-600 group-hover:scale-110 transition-smooth" />
-              )}
+              {isDark ? <Sun className="h-5 w-5 text-yellow-500" /> : <Moon className="h-5 w-5 text-muted-foreground" />}
             </button>
 
-            {/* Mobile Menu Button */}
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden p-2 rounded-lg bg-muted hover:bg-muted/80 transition-smooth"
-              aria-label="Toggle mobile menu"
+              className="lg:hidden p-2 rounded-lg hover:bg-muted/60 transition-smooth"
+              aria-label="Toggle menu"
             >
-              {isMobileMenuOpen ? (
-                <X className="h-5 w-5" />
-              ) : (
-                <Menu className="h-5 w-5" />
-              )}
+              {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
           </div>
         </div>
-        
-        {/* Mobile Menu */}
-        {isMobileMenuOpen && (
-          <div className="md:hidden border-t bg-card/50 backdrop-blur-sm">
-            <div className="container mx-auto px-4 py-4">
-              <nav className="flex flex-col gap-4">
-                <button 
-                  onClick={() => {
-                    scrollToTools();
-                    setIsMobileMenuOpen(false);
-                  }}
-                  className="text-left text-muted-foreground hover:text-foreground transition-smooth cursor-pointer py-2"
-                >
-                  Convert PDF
-                </button>
-                <Link 
-                  to="/about" 
-                  className="text-muted-foreground hover:text-foreground transition-smooth py-2"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  About
-                </Link>
-              </nav>
+      </div>
+
+      {/* CONVERT PDF — small floating box */}
+      {isConvertOpen && (
+        <div ref={convertMenuRef} className="hidden lg:block absolute z-50 animate-float-in" style={{ top: 60, left: '50%', transform: 'translateX(-50%)' }}>
+          <div className="bg-background border rounded-lg shadow-xl p-5 mt-1">
+            <div className="flex gap-10">
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Convert to PDF</p>
+                <div className="space-y-0.5">
+                  {convertToTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Convert from PDF</p>
+                <div className="space-y-0.5">
+                  {convertFromTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* ALL PDF TOOLS — Full-width mega menu */}
+      {isAllToolsOpen && (
+        <div ref={allToolsMenuRef} className="hidden lg:block absolute left-0 right-0 top-[60px] bg-background border-t shadow-2xl z-50 animate-float-in">
+          <div className="container mx-auto px-6 py-6">
+            <div className="grid grid-cols-4 gap-8">
+              {/* Organize */}
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Organize</p>
+                <div className="space-y-0.5">
+                  {organizeTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
+
+              {/* Convert from PDF */}
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Convert from PDF</p>
+                <div className="space-y-0.5">
+                  {convertFromTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
+
+              {/* Convert to PDF */}
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Convert to PDF</p>
+                <div className="space-y-0.5">
+                  {convertToTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
+
+              {/* More */}
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Security</p>
+                <div className="space-y-0.5">
+                  {moreTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Menu */}
+      {isMobileMenuOpen && (
+        <div className="lg:hidden bg-background border-t shadow-lg animate-float-in">
+          <div className="container mx-auto px-4 py-4 space-y-4">
+            {/* Quick nav */}
+            <div className="flex flex-wrap gap-2">
+              {navLinks.map((link) => (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className={`px-3 py-1.5 rounded text-xs font-bold tracking-wide transition-smooth ${
+                    isActivePath(link.to) ? "text-primary" : "text-muted-foreground"
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+
+            <div className="border-t" />
+
+            {/* All tools by category */}
+            <div className="grid grid-cols-2 gap-6">
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Organize</p>
+                <div className="space-y-0.5">
+                  {organizeTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Convert from PDF</p>
+                <div className="space-y-0.5">
+                  {convertFromTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Convert to PDF</p>
+                <div className="space-y-0.5">
+                  {convertToTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-2">Security</p>
+                <div className="space-y-0.5">
+                  {moreTools.map((tool) => (
+                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
+                  ))}
+                </div>
+                <div className="mt-4 pt-3 border-t space-y-2">
+                  <Link to="/" className="block text-sm text-muted-foreground hover:text-foreground transition-smooth">Home</Link>
+                  <Link to="/about" className="block text-sm text-muted-foreground hover:text-foreground transition-smooth">About Us</Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

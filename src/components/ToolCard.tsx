@@ -1,5 +1,4 @@
 import { LucideIcon } from "lucide-react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Link } from "react-router-dom";
 
 interface ToolCardProps {
@@ -12,24 +11,21 @@ interface ToolCardProps {
 
 export const ToolCard = ({ title, description, icon: Icon, to, color }: ToolCardProps) => {
   return (
-    <Link to={to} className="group">
-      <Card className="h-full hover:scale-105 cursor-pointer border-2 hover:border-primary/50">
-        <CardHeader>
-          <div 
-            className="mb-4 w-12 h-12 rounded-lg flex items-center justify-center group-hover:scale-110 transition-smooth shadow-lg"
-            style={{ background: color }}
-          >
-            <Icon className="h-6 w-6 text-primary-foreground" />
-          </div>
-          <CardTitle className="text-xl">{title}</CardTitle>
-          <CardDescription className="text-base">{description}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <span className="text-primary text-sm font-medium group-hover:underline">
-            Select files →
-          </span>
-        </CardContent>
-      </Card>
+    <Link to={to} className="group block">
+      <div className="relative h-full bg-card border rounded-lg p-5 transition-all duration-200 hover:shadow-md hover:border-primary/50 overflow-hidden">
+        {/* Blue left accent on hover */}
+        <div className="absolute left-0 top-0 bottom-0 w-[3px] bg-primary scale-y-0 group-hover:scale-y-100 transition-transform duration-200 origin-top" />
+
+        <div
+          className="w-12 h-12 rounded-lg flex items-center justify-center mb-3"
+          style={{ backgroundColor: color + '12', color: color }}
+        >
+          <Icon className="h-6 w-6" strokeWidth={1.8} />
+        </div>
+
+        <h3 className="font-bold text-sm text-foreground mb-1.5">{title}</h3>
+        <p className="text-xs text-muted-foreground leading-relaxed">{description}</p>
+      </div>
     </Link>
   );
 };

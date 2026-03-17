@@ -15,23 +15,11 @@ export class CleanupService {
     return CleanupService.instance;
   }
 
-  // Start automatic cleanup service
   startAutoCleanup(intervalMinutes: number = 30): void {
-    if (this.isRunning) {
-      console.log('Cleanup service is already running');
-      return;
-    }
+    if (this.isRunning) return;
 
     this.isRunning = true;
-    console.log(`Starting auto cleanup service (every ${intervalMinutes} minutes)`);
 
-    // Don't automatically start file expiration service - let it be controlled separately
-    // fileExpirationService.startExpirationCleanup(30);
-
-    // Run cleanup immediately
-    this.performCleanup();
-
-    // Set up interval for storage-based cleanup
     this.cleanupInterval = setInterval(() => {
       this.performCleanup();
     }, intervalMinutes * 60 * 1000);
@@ -51,28 +39,20 @@ export class CleanupService {
     console.log('Auto cleanup service stopped');
   }
 
-  // Perform cleanup based on storage usage
   private async performCleanup(): Promise<void> {
     try {
-      console.log('Performing automatic cleanup...');
-      
       const result = await databaseService.checkStorageAndCleanup();
-      
+
       if (result.shouldCleanup) {
-        console.log(`Storage usage: ${result.currentUsage.toFixed(2)}%`);
-        console.log(`Cleaned up ${result.filesDeleted} files`);
-        
-        // If still high usage, do more aggressive cleanup
+        console.log(`Storage cleanup: ${result.currentUsage.toFixed(1)}%, removed ${result.filesDeleted} file(s)`);
+
         if (result.currentUsage > 90) {
-          console.log('Storage still high, performing aggressive cleanup...');
           const aggressiveResult = await databaseService.aggressiveCleanup();
-          console.log(`Aggressive cleanup removed ${aggressiveResult} files`);
+          console.log(`Aggressive cleanup removed ${aggressiveResult} file(s)`);
         }
-      } else {
-        console.log(`Storage usage: ${result.currentUsage.toFixed(2)}% - No cleanup needed`);
       }
-    } catch (error) {
-      console.error('Error during automatic cleanup:', error);
+    } catch {
+      // Silently ignore — will retry on next interval
     }
   }
 

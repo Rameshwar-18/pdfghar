@@ -1,93 +1,85 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. 
-All colors MUST be HSL.
-*/
-
 @layer base {
   :root {
-    --background: 240 20% 99%;
-    --foreground: 240 10% 10%;
+    --background: 0 0% 100%;
+    --foreground: 220 20% 14%;
 
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 10%;
+    --card-foreground: 220 20% 14%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 10%;
+    --popover-foreground: 220 20% 14%;
 
-    --primary: 262 83% 58%;
+    --primary: 217 91% 50%;
     --primary-foreground: 0 0% 100%;
-    --primary-glow: 280 90% 70%;
+    --primary-hover: 217 91% 44%;
 
-    --secondary: 220 70% 95%;
-    --secondary-foreground: 240 10% 10%;
+    --secondary: 220 20% 96%;
+    --secondary-foreground: 220 20% 14%;
 
-    --muted: 220 13% 95%;
-    --muted-foreground: 240 4% 46%;
+    --muted: 220 14% 96%;
+    --muted-foreground: 220 8% 46%;
 
-    --accent: 280 90% 70%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 220 14% 96%;
+    --accent-foreground: 220 20% 14%;
 
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 220 13% 91%;
     --input: 220 13% 91%;
-    --ring: 262 83% 58%;
+    --ring: 217 91% 50%;
 
     --radius: 0.75rem;
 
-    /* Gradients */
-    --gradient-primary: linear-gradient(135deg, hsl(262 83% 58%), hsl(280 90% 70%));
-    --gradient-hero: linear-gradient(180deg, hsl(240 20% 99%), hsl(260 60% 98%));
-    --gradient-card: linear-gradient(135deg, hsl(0 0% 100% / 0.9), hsl(260 60% 98% / 0.9));
-
-    /* Shadows */
-    --shadow-elegant: 0 10px 40px -10px hsl(262 83% 58% / 0.2);
-    --shadow-glow: 0 0 40px hsl(280 90% 70% / 0.3);
-
-    /* Animations */
-    --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    --tool-merge: 130 55% 48%;
+    --tool-split: 262 70% 58%;
+    --tool-compress: 200 85% 50%;
+    --tool-word: 215 75% 55%;
+    --tool-ppt: 25 90% 55%;
+    --tool-excel: 145 65% 42%;
+    --tool-jpg: 45 95% 55%;
+    --tool-html: 340 75% 55%;
+    --tool-pdfa: 190 70% 45%;
+    --tool-watermark: 280 60% 55%;
+    --tool-unlock: 35 85% 50%;
+    --tool-rotate: 170 60% 45%;
   }
 
   .dark {
-    --background: 240 10% 10%;
-    --foreground: 0 0% 98%;
+    --background: 224 20% 10%;
+    --foreground: 0 0% 95%;
 
-    --card: 240 10% 13%;
-    --card-foreground: 0 0% 98%;
+    --card: 224 20% 13%;
+    --card-foreground: 0 0% 95%;
 
-    --popover: 240 10% 13%;
-    --popover-foreground: 0 0% 98%;
+    --popover: 224 20% 13%;
+    --popover-foreground: 0 0% 95%;
 
-    --primary: 262 83% 58%;
+    --primary: 217 91% 55%;
     --primary-foreground: 0 0% 100%;
-    --primary-glow: 280 90% 70%;
+    --primary-hover: 217 91% 48%;
 
-    --secondary: 240 5% 20%;
-    --secondary-foreground: 0 0% 98%;
+    --secondary: 224 15% 18%;
+    --secondary-foreground: 0 0% 95%;
 
-    --muted: 240 5% 20%;
-    --muted-foreground: 240 5% 65%;
+    --muted: 224 15% 18%;
+    --muted-foreground: 220 10% 60%;
 
-    --accent: 280 90% 70%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 224 15% 18%;
+    --accent-foreground: 0 0% 95%;
 
     --destructive: 0 62% 30%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive-foreground: 0 0% 95%;
 
-    --border: 240 5% 20%;
-    --input: 240 5% 20%;
-    --ring: 262 83% 58%;
-
-    --gradient-primary: linear-gradient(135deg, hsl(262 83% 58%), hsl(280 90% 70%));
-    --gradient-hero: linear-gradient(180deg, hsl(240 10% 10%), hsl(260 20% 15%));
-    --gradient-card: linear-gradient(135deg, hsl(240 10% 13% / 0.9), hsl(260 20% 15% / 0.9));
-
-    --shadow-elegant: 0 10px 40px -10px hsl(262 83% 58% / 0.4);
-    --shadow-glow: 0 0 40px hsl(280 90% 70% / 0.5);
+    --border: 224 15% 20%;
+    --input: 224 15% 20%;
+    --ring: 217 91% 55%;
   }
 }
 
@@ -98,6 +90,7 @@ All colors MUST be HSL.
 
   body {
     @apply bg-background text-foreground;
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 
@@ -105,52 +98,62 @@ All colors MUST be HSL.
     scroll-behavior: smooth;
   }
 
-  /* Custom scrollbar */
   ::-webkit-scrollbar {
-    width: 10px;
+    width: 8px;
   }
-
   ::-webkit-scrollbar-track {
-    @apply bg-muted;
+    @apply bg-transparent;
   }
-
   ::-webkit-scrollbar-thumb {
-    @apply bg-primary/50 rounded-full;
+    @apply bg-foreground/15 rounded-full;
   }
-
   ::-webkit-scrollbar-thumb:hover {
-    @apply bg-primary;
+    @apply bg-foreground/25;
   }
 }
 
 @layer utilities {
-  .gradient-primary {
-    background: var(--gradient-primary);
+  .transition-smooth {
+    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .gradient-hero {
-    background: var(--gradient-hero);
+    background: linear-gradient(180deg, hsl(var(--background)), hsl(220 20% 97%));
   }
 
-  .gradient-card {
-    background: var(--gradient-card);
+  .dark .gradient-hero {
+    background: linear-gradient(180deg, hsl(var(--background)), hsl(224 20% 12%));
+  }
+
+  .tool-card-shadow {
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+  }
+  .tool-card-shadow:hover {
+    box-shadow: 0 10px 25px -5px rgba(0,0,0,0.08), 0 8px 10px -6px rgba(0,0,0,0.04);
   }
 
   .shadow-elegant {
-    box-shadow: var(--shadow-elegant);
+    box-shadow: 0 4px 20px -4px rgba(0,0,0,0.08);
+  }
+
+  .gradient-primary {
+    background: linear-gradient(135deg, hsl(217 91% 50%), hsl(230 85% 55%));
   }
 
   .shadow-glow {
-    box-shadow: var(--shadow-glow);
-  }
-
-  .transition-smooth {
-    transition: var(--transition-smooth);
-  }
-
-  .glass-effect {
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
+    box-shadow: 0 0 30px hsl(217 91% 50% / 0.2);
   }
 }
+
+@keyframes float-in {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.animate-float-in {
+  animation: float-in 0.6s ease-out forwards;
+}
+
+.animate-float-in-delay-1 { animation-delay: 0.1s; opacity: 0; }
+.animate-float-in-delay-2 { animation-delay: 0.2s; opacity: 0; }
+.animate-float-in-delay-3 { animation-delay: 0.3s; opacity: 0; }

@@ -7,6 +7,8 @@ const UnlockPDF = () => {
       description="Remove password protection from PDF files"
       inputFormat="pdf"
       outputFormat="PDF"
+      pdfOperation="unlock"
+      actionLabel="Unlock PDF"
     />
   );
 };

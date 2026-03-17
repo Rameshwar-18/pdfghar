@@ -1,5 +1,7 @@
-import { useLocation } from "react-router-dom";
+import { useLocation, Link } from "react-router-dom";
 import { useEffect } from "react";
+import { Header } from "@/components/Header";
+import { Home } from "lucide-react";
 
 const NotFound = () => {
   const location = useLocation();
@@ -9,13 +11,23 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-100">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">404</h1>
-        <p className="mb-4 text-xl text-gray-600">Oops! Page not found</p>
-        <a href="/" className="text-blue-500 underline hover:text-blue-700">
-          Return to Home
-        </a>
+    <div className="min-h-screen flex flex-col bg-background">
+      <Header />
+      <div className="flex-1 flex items-center justify-center py-20">
+        <div className="text-center space-y-4">
+          <div className="text-8xl font-extrabold text-primary/20">404</div>
+          <h1 className="text-2xl font-bold">Page not found</h1>
+          <p className="text-muted-foreground max-w-sm mx-auto">
+            The page you're looking for doesn't exist or has been moved.
+          </p>
+          <Link
+            to="/"
+            className="inline-flex items-center gap-2 px-8 py-3.5 rounded-xl bg-primary text-white font-semibold hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/25 mt-4"
+          >
+            <Home className="h-4 w-4" />
+            Back to Home
+          </Link>
+        </div>
       </div>
     </div>
   );
