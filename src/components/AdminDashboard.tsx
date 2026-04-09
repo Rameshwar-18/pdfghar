@@ -417,20 +417,24 @@ export const AdminDashboard = () => {
     const calculateRealTimeMetrics = () => {
       if (jobs.length === 0) return;
 
-      // Calculate conversions per minute (last 5 minutes)
-      const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-      const recentJobs = jobs.filter(job => new Date(job.created_at) > fiveMinutesAgo);
-      const conversionsPerMinute = recentJobs.length / 5;
+      const now = Date.now();
+      const rangeMinutesMap = { '1h': 60, '24h': 1440, '7d': 10080, '30d': 43200 } as const;
+      const rangeMinutes = rangeMinutesMap[selectedTimeRange];
+      const rangeStart = new Date(now - rangeMinutes * 60 * 1000);
+      const rangeJobs = jobs.filter(job => new Date(job.created_at) >= rangeStart);
+
+      // Calculate conversions per minute in selected range
+      const conversionsPerMinute = rangeJobs.length / rangeMinutes;
 
       // Calculate average processing time for completed jobs
-      const completedJobs = jobs.filter(job => job.status === 'completed' && job.processing_time_ms);
+      const completedJobs = rangeJobs.filter(job => job.status === 'completed' && job.processing_time_ms);
       const averageProcessingTime = completedJobs.length > 0 
         ? completedJobs.reduce((sum, job) => sum + (job.processing_time_ms || 0), 0) / completedJobs.length
         : 0;
 
       // Calculate error rate
-      const totalJobs = jobs.length;
-      const failedJobs = jobs.filter(job => job.status === 'failed').length;
+      const totalJobs = rangeJobs.length;
+      const failedJobs = rangeJobs.filter(job => job.status === 'failed').length;
       const errorRate = totalJobs > 0 ? (failedJobs / totalJobs) * 100 : 0;
 
       setRealTimeData({
@@ -444,7 +448,7 @@ export const AdminDashboard = () => {
     
     const interval = setInterval(calculateRealTimeMetrics, 10000); // Update every 10 seconds
     return () => clearInterval(interval);
-  }, [jobs]);
+  }, [jobs, selectedTimeRange]);
 
   // Real-time notifications based on database changes
   useEffect(() => {
@@ -1192,14 +1196,25 @@ export const AdminDashboard = () => {
     );
   }
 
-  // Filter data based on search and filters
-  const filteredJobs = jobs.filter(job => {
+  // Filter data based on selected time range, search and status filters
+  const rangeStartBySelection = (() => {
+    const now = Date.now();
+    if (selectedTimeRange === '1h') return new Date(now - 60 * 60 * 1000);
+    if (selectedTimeRange === '24h') return new Date(now - 24 * 60 * 60 * 1000);
+    if (selectedTimeRange === '7d') return new Date(now - 7 * 24 * 60 * 60 * 1000);
+    return new Date(now - 30 * 24 * 60 * 60 * 1000);
+  })();
+
+  const jobsInSelectedRange = jobs.filter(job => new Date(job.created_at) >= rangeStartBySelection);
+  const filesInSelectedRange = recentFiles.filter(file => new Date(file.created_at) >= rangeStartBySelection);
+
+  const filteredJobs = jobsInSelectedRange.filter(job => {
     const matchesSearch = job.job_type.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'all' || job.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
-  const filteredFiles = recentFiles.filter(file => {
+  const filteredFiles = filesInSelectedRange.filter(file => {
     const matchesSearch = file.file_name.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'all' || file.conversion_status === statusFilter;
     return matchesSearch && matchesStatus;
@@ -1436,10 +1451,6 @@ export const AdminDashboard = () => {
                  <div className="flex items-center gap-1">
                    <Timer className="h-4 w-4" />
                    <span>{formatProcessingTime(realTimeData.averageProcessingTime, 'completed')}</span>
-                 </div>
-                 <div className="flex items-center gap-1">
-                   <AlertCircle className="h-4 w-4" />
-                   <span>{realTimeData.errorRate}% errors</span>
                  </div>
                </div>
             </div>

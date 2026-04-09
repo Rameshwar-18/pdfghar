@@ -92,6 +92,7 @@ export const Header = () => {
   const [issueEmail, setIssueEmail] = useState('');
   const [issueImage, setIssueImage] = useState<File | null>(null);
   const [isSubmittingIssue, setIsSubmittingIssue] = useState(false);
+  const [showIssueThanks, setShowIssueThanks] = useState(false);
   const convertRef = useRef<HTMLDivElement>(null);
   const convertMenuRef = useRef<HTMLDivElement>(null);
   const allToolsRef = useRef<HTMLDivElement>(null);
@@ -182,6 +183,8 @@ export const Header = () => {
 
       window.dispatchEvent(new Event('reported-issues-updated'));
       setIsReportIssueOpen(false);
+      setShowIssueThanks(true);
+      window.setTimeout(() => setShowIssueThanks(false), 2500);
     } catch (error: any) {
       console.error('Failed to submit issue:', error?.message || error);
     } finally {
@@ -245,7 +248,7 @@ export const Header = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={openReportIssueModal}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md hover:bg-muted/60 transition-smooth"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-smooth"
             >
               <AlertTriangle className="h-3.5 w-3.5" />
               Report Issue
@@ -395,12 +398,11 @@ export const Header = () => {
                 <div className="mt-4 pt-3 border-t space-y-2">
                   <button
                     onClick={() => { closeAllMenus(); openReportIssueModal(); }}
-                    className="block text-sm text-muted-foreground hover:text-foreground transition-smooth"
+                    className="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-primary text-white text-sm font-medium hover:opacity-90 transition-smooth"
                   >
+                    <AlertTriangle className="h-4 w-4" />
                     Report Issue
                   </button>
-                  <Link to="/" className="block text-sm text-muted-foreground hover:text-foreground transition-smooth">Home</Link>
-                  <Link to="/about" className="block text-sm text-muted-foreground hover:text-foreground transition-smooth">About Us</Link>
                 </div>
               </div>
             </div>
@@ -455,6 +457,12 @@ export const Header = () => {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {showIssueThanks && (
+        <div className="fixed bottom-5 right-5 z-[70] bg-green-600 text-white px-4 py-2.5 rounded-lg shadow-lg">
+          Thank you! Your issue has been submitted.
         </div>
       )}
     </header>
