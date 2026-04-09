@@ -47,7 +47,7 @@ const WatermarkPDF = () => {
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
 
-  const [text, setText] = useState("WeLovePDF");
+  const [text, setText] = useState("PDF Ghar");
   const [fontFamily, setFontFamily] = useState<"helvetica" | "times" | "courier">("helvetica");
   const [fontSize, setFontSize] = useState(48);
   const [bold, setBold] = useState(true);
@@ -481,7 +481,7 @@ const WatermarkPDF = () => {
       <footer className="border-t py-6 mt-8">
         <div className="container mx-auto px-4 text-center">
           <p className="text-xs text-muted-foreground">
-            © WeLovePDF {new Date().getFullYear()} ® - Your PDF Editor
+            © PDF Ghar {new Date().getFullYear()} ® - Your PDF Editor
           </p>
         </div>
       </footer>

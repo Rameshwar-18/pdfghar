@@ -86,7 +86,7 @@ const Index = () => {
               The PDF software trusted by thousands of users
             </h2>
             <p className="text-muted-foreground max-w-lg mx-auto">
-              WeLovePDF is your number one web app for editing PDF with ease.
+              PDF Ghar is your number one web app for editing PDF with ease.
             </p>
           </div>
 
@@ -116,17 +116,11 @@ const Index = () => {
         <div className="container mx-auto px-4">
           {/* Top section - Logo & description */}
           <div className="grid grid-cols-1 md:grid-cols-6 gap-10 mb-12">
-            <div className="md:col-span-2">
-              <Link to="/" className="flex items-center gap-2 mb-4">
-                <svg viewBox="0 0 32 32" className="w-8 h-8" fill="none">
-                  <rect width="32" height="32" rx="6" fill="hsl(217 91% 50%)" />
-                  <text x="16" y="22" textAnchor="middle" fill="white" fontSize="14" fontWeight="bold" fontFamily="Inter, sans-serif">♥</text>
-                </svg>
-                <span className="text-lg font-bold text-white">
-                  We<span className="text-blue-400">Love</span>PDF
-                </span>
+            <div className="md:col-span-2 flex flex-col items-center">
+              <Link to="/" className="flex justify-center mb-4 w-full">
+                <img src="/Logo.png" alt="Pdf Ghar Logo" className="h-32 w-auto object-contain" />
               </Link>
-              <p className="text-sm text-gray-400 leading-relaxed max-w-xs">
+              <p className="text-sm text-gray-400 leading-relaxed max-w-xs text-center">
                 Your number one web app for editing PDFs with ease. Enjoy all the tools you need to work efficiently with your digital documents.
               </p>
             </div>
@@ -174,7 +168,7 @@ const Index = () => {
           {/* Bottom bar */}
           <div className="border-t border-white/10 pt-6 flex flex-col md:flex-row items-center justify-between gap-4">
             <p className="text-xs text-gray-500">
-              © WeLovePDF {new Date().getFullYear()} ® · Your PDF Editor
+              © PDF Ghar {new Date().getFullYear()} ® · Your PDF Editor
             </p>
             <div className="flex items-center gap-6">
               <Link to="/about" className="text-xs text-gray-500 hover:text-gray-300 transition-smooth">About</Link>

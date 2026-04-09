@@ -2,9 +2,10 @@ FROM ubuntu:24.04
 
 # Prevent interactive prompts during install
 ENV DEBIAN_FRONTEND=noninteractive
+ENV NODE_ENV=production
 
 # Install LibreOffice, Ghostscript, Java, Node.js
-RUN apt-get update && apt-get install -y \
+RUN apt-get update && apt-get install -y --no-install-recommends \
     libreoffice-core \
     libreoffice-writer \
     libreoffice-calc \
@@ -25,9 +26,9 @@ RUN apt-get update && apt-get install -y \
 # Create app directory
 WORKDIR /app
 
-# Copy package files and install deps
-COPY package.json ./
-RUN npm install --production
+# Copy package files and install deps reproducibly
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund
 
 # Copy server code
 COPY server.js ./

@@ -10,19 +10,81 @@ const archiver = require('archiver');
 const http = require('http');
 const FormData = require('form-data');
 const { createClient } = require('@supabase/supabase-js');
+const { Queue, Worker, QueueEvents } = require('bullmq');
+const IORedis = require('ioredis');
 
 const app = express();
+// Behind nginx reverse proxy in Docker/Lightsail
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const API_KEY = process.env.API_KEY;
-const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS || '*';
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS || 'https://pdfghar.in,https://www.pdfghar.in,http://localhost:8080';
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
 const PYTHON_API_URL = process.env.PYTHON_API_URL || 'http://python-api:3001';
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const REDIS_URL = process.env.REDIS_URL;
+const QUEUE_CONCURRENCY = Number(process.env.QUEUE_CONCURRENCY || 2);
+const GLOBAL_RATE_LIMIT_MAX = Number(process.env.GLOBAL_RATE_LIMIT_MAX || 500);
+const HEAVY_RATE_LIMIT_MAX = Number(process.env.HEAVY_RATE_LIMIT_MAX || 80);
 
 if (!API_KEY) {
   console.error('API_KEY environment variable is required');
   process.exit(1);
+}
+
+// Optional Redis-backed queue (BullMQ) for 1-by-1 conversions.
+// If REDIS_URL is not set, the API will run conversions inline (current behavior).
+let conversionQueue = null;
+let conversionQueueEvents = null;
+let conversionWorker = null;
+
+function getRedisConnection() {
+  if (!REDIS_URL) return null;
+  try {
+    const redis = new IORedis(REDIS_URL, {
+      maxRetriesPerRequest: null,
+      enableReadyCheck: true,
+    });
+    return redis;
+  } catch (e) {
+    console.error('Failed to init Redis client:', e.message);
+    return null;
+  }
+}
+
+function initQueueIfConfigured() {
+  if (!REDIS_URL) return;
+  const redis = getRedisConnection();
+  if (!redis) return;
+
+  const connection = redis;
+  conversionQueue = new Queue('pdf-ghar-conversions', { connection });
+  conversionQueueEvents = new QueueEvents('pdf-ghar-conversions', { connection });
+
+  // Queue worker concurrency is configurable for faster throughput.
+  conversionWorker = new Worker(
+    'pdf-ghar-conversions',
+    async (job) => {
+      const { kind } = job.data || {};
+      if (kind === 'convert') return await runConvertJob(job.data);
+      if (kind === 'compress') return await runCompressJob(job.data);
+      if (kind === 'split') return await runSplitJob(job.data);
+      throw new Error(`Unknown job kind: ${kind}`);
+    },
+    { connection, concurrency: Number.isFinite(QUEUE_CONCURRENCY) ? QUEUE_CONCURRENCY : 2 }
+  );
+
+  conversionWorker.on('failed', (job, err) => {
+    console.error(`[queue] job failed ${job?.id}:`, err?.message || err);
+  });
+
+  console.log(`Redis queue enabled: conversions will run with concurrency=${Number.isFinite(QUEUE_CONCURRENCY) ? QUEUE_CONCURRENCY : 2}`);
+}
+
+async function waitForQueuedResult(job, timeoutMs = 10 * 60 * 1000) {
+  if (!conversionQueueEvents) throw new Error('QueueEvents not initialized');
+  return await job.waitUntilFinished(conversionQueueEvents, timeoutMs);
 }
 
 let supabase = null;
@@ -41,20 +103,38 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
 }
 
 // CORS setup
+const parsedAllowedOrigins = ALLOWED_ORIGINS === '*'
+  ? '*'
+  : ALLOWED_ORIGINS
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+
 app.use(cors({
-  origin: ALLOWED_ORIGINS === '*' ? '*' : ALLOWED_ORIGINS.split(','),
-  methods: ['GET', 'POST'],
+  origin: parsedAllowedOrigins,
+  methods: ['GET', 'POST', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'x-api-key'],
   exposedHeaders: ['X-Original-Name', 'X-Original-Size', 'X-Compressed-Size', 'X-Savings-Percent', 'Content-Disposition'],
 }));
 
-// Rate limiting: 100 requests per 15 minutes per IP
-const limiter = rateLimit({
+// Global rate limiting (lighter): applies to all API traffic
+const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: Number.isFinite(GLOBAL_RATE_LIMIT_MAX) ? GLOBAL_RATE_LIMIT_MAX : 500,
+  // Do not rate-limit CORS preflight or health checks (admin polls these frequently)
+  skip: (req) => req.method === 'OPTIONS' || req.path === '/health' || req.path === '/admin/health',
   message: { error: 'Too many requests, please try again later.' }
 });
-app.use(limiter);
+app.use(globalLimiter);
+
+// Heavy-operation limiter (stricter): conversion/compression/split routes only
+const heavyOpsLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number.isFinite(HEAVY_RATE_LIMIT_MAX) ? HEAVY_RATE_LIMIT_MAX : 80,
+  skip: (req) => req.method === 'OPTIONS',
+  message: { error: 'Too many conversion requests, please try again later.' }
+});
+app.use(['/convert', '/compress-pdf', '/split-pdf'], heavyOpsLimiter);
 
 // API key middleware
 const authenticateApiKey = (req, res, next) => {
@@ -73,6 +153,8 @@ const outputDir = '/tmp/outputs';
 [uploadDir, outputDir].forEach(dir => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
+
+initQueueIfConfigured();
 
 // Multer config
 const storage = multer.diskStorage({
@@ -422,6 +504,16 @@ function runGhostscript(inputPath, outputPath, jobId) {
   });
 }
 
+function streamToFile(readable, outPath) {
+  return new Promise((resolve, reject) => {
+    const ws = fs.createWriteStream(outPath);
+    readable.pipe(ws);
+    readable.on('error', reject);
+    ws.on('error', reject);
+    ws.on('finish', resolve);
+  });
+}
+
 // Proxy PDF→Office conversions to Python service
 async function proxyToPythonService(filePath, conversionType, jobId) {
   return new Promise((resolve, reject) => {
@@ -476,6 +568,206 @@ async function proxyToPythonService(filePath, conversionType, jobId) {
   });
 }
 
+async function runConvertJob(data) {
+  const {
+    conversionType,
+    conversion,
+    inputPathAbs,
+    inputPath,
+    jobId,
+    jobOutputDir,
+    originalName,
+    originalFileName,
+    userProfile,
+    dbJobId,
+  } = data;
+
+  // Ensure output dir exists
+  fs.mkdirSync(jobOutputDir, { recursive: true });
+
+  try {
+    if (conversion.pdfa) {
+      const outputFileName = originalName + '_pdfa.pdf';
+      const outputPath = path.join(jobOutputDir, outputFileName);
+      await runGhostscript(inputPath, outputPath, jobId);
+      return {
+        type: 'single',
+        outputPath,
+        downloadName: outputFileName,
+        contentType: 'application/pdf',
+        outputMeta: [{ name: outputFileName, path: outputPath, mimeType: 'application/pdf' }],
+        cleanupDirs: [path.dirname(inputPath), jobOutputDir, userProfile],
+        dbJobId,
+      };
+    }
+
+    if (conversion.fromPdf && !conversion.multiFile) {
+      // PDF → Office via python-api
+      const pythonResponse = await proxyToPythonService(inputPathAbs, conversionType, jobId);
+      const downloadName = originalName + conversion.outputExt;
+      const outputPath = path.join(jobOutputDir, downloadName);
+      await streamToFile(pythonResponse, outputPath);
+      return {
+        type: 'single',
+        outputPath,
+        downloadName,
+        contentType: conversion.mimeType,
+        outputMeta: [{ name: downloadName, path: outputPath, mimeType: conversion.mimeType }],
+        cleanupDirs: [path.dirname(inputPath), jobOutputDir, userProfile],
+        dbJobId,
+      };
+    }
+
+    // Office → PDF (and other LibreOffice conversions)
+    const args = [
+      '--headless',
+      '--norestore',
+      '--nolockcheck',
+      `-env:UserInstallation=file://${userProfile}`,
+      '--convert-to', conversion.outputFormat,
+      '--outdir', jobOutputDir,
+      inputPathAbs
+    ];
+
+    await runLibreOffice(args, jobId);
+    await new Promise(resolve => setTimeout(resolve, 500));
+
+    let outputFiles = [];
+    try {
+      outputFiles = fs.readdirSync(jobOutputDir);
+    } catch {}
+    const expectedExt = (conversion.outputExt || '').toLowerCase();
+    const match = outputFiles.find(f => f.toLowerCase().endsWith(expectedExt));
+    if (!match) {
+      throw new Error(`Conversion produced no output file (expected ${expectedExt || 'output'})`);
+    }
+
+    const outputPath = path.join(jobOutputDir, match);
+    const downloadName = originalName + conversion.outputExt;
+    return {
+      type: 'single',
+      outputPath,
+      downloadName,
+      contentType: conversion.mimeType,
+      outputMeta: [{ name: match, path: outputPath, mimeType: conversion.mimeType }],
+      cleanupDirs: [path.dirname(inputPath), jobOutputDir, userProfile],
+      dbJobId,
+    };
+  } catch (e) {
+    throw e;
+  }
+}
+
+async function runCompressJob(data) {
+  const { inputPathAbs, inputPath, jobId, jobOutputDir, originalName, level, dbJobId } = data;
+  fs.mkdirSync(jobOutputDir, { recursive: true });
+
+  const outputFileName = originalName + '_compressed.pdf';
+  const outputPath = path.join(jobOutputDir, outputFileName);
+
+  const settingsMap = { extreme: '/screen', recommended: '/ebook', less: '/printer' };
+  const pdfSettings = settingsMap[level] || '/ebook';
+
+  const args = [
+    '-sDEVICE=pdfwrite',
+    '-dCompatibilityLevel=1.4',
+    `-dPDFSETTINGS=${pdfSettings}`,
+    '-dNOPAUSE', '-dBATCH',
+    '-dCompressFonts=true',
+    '-dSubsetFonts=true',
+    '-dColorImageDownsampleType=/Bicubic',
+    '-dGrayImageDownsampleType=/Bicubic',
+    '-dMonoImageDownsampleType=/Bicubic',
+    `-sOutputFile=${outputPath}`,
+    inputPathAbs,
+  ];
+
+  await new Promise((resolve, reject) => {
+    execFile('gs', args, { timeout: 120000 }, (error, stdout, stderr) => {
+      if (error) reject(new Error(`Compression failed: ${stderr || error.message}`));
+      else resolve(stdout);
+    });
+  });
+
+  if (!fs.existsSync(outputPath)) throw new Error('Compression produced no output file');
+  const originalSize = fs.statSync(inputPathAbs).size;
+  const compressedSize = fs.statSync(outputPath).size;
+  const savings = Math.max(0, Math.round((1 - compressedSize / originalSize) * 100));
+
+  return {
+    outputPath,
+    outputFileName,
+    originalSize,
+    compressedSize,
+    savings,
+    cleanupDirs: [path.dirname(inputPath), jobOutputDir],
+    dbJobId,
+  };
+}
+
+async function runSplitJob(data) {
+  const { inputPathAbs, inputPath, jobId, jobOutputDir, originalName, ranges, mergeRanges, dbJobId } = data;
+  fs.mkdirSync(jobOutputDir, { recursive: true });
+
+  const outputFiles = [];
+
+  if (mergeRanges) {
+    const pageList = ranges.map(r => `${r.from}-${r.to}`).join(',');
+    const outputFileName = `${originalName}_split.pdf`;
+    const outputPath = path.join(jobOutputDir, outputFileName);
+    const args = [
+      '-sDEVICE=pdfwrite', '-dNOPAUSE', '-dBATCH',
+      `-dFirstPage=${ranges[0].from}`, `-dLastPage=${ranges[ranges.length - 1].to}`,
+      `-sPageList=${pageList}`,
+      `-sOutputFile=${outputPath}`,
+      inputPathAbs,
+    ];
+    await new Promise((resolve, reject) => {
+      execFile('gs', args, { timeout: 120000 }, (error, stdout, stderr) => {
+        if (error) reject(new Error(`Split failed: ${stderr || error.message}`));
+        else resolve(stdout);
+      });
+    });
+    outputFiles.push(outputFileName);
+    return {
+      kind: 'single',
+      outputFiles,
+      jobOutputDir,
+      zipName: null,
+      cleanupDirs: [path.dirname(inputPath), jobOutputDir],
+      dbJobId,
+    };
+  }
+
+  for (let i = 0; i < ranges.length; i++) {
+    const range = ranges[i];
+    const outputFileName = `${originalName}_pages_${range.from}-${range.to}.pdf`;
+    const outputFilePath = path.join(jobOutputDir, outputFileName);
+    const args = [
+      '-sDEVICE=pdfwrite', '-dNOPAUSE', '-dBATCH',
+      `-dFirstPage=${range.from}`, `-dLastPage=${range.to}`,
+      `-sOutputFile=${outputFilePath}`,
+      inputPathAbs,
+    ];
+    await new Promise((resolve, reject) => {
+      execFile('gs', args, { timeout: 120000 }, (error, stdout, stderr) => {
+        if (error) reject(new Error(`Split failed for range ${range.from}-${range.to}: ${stderr || error.message}`));
+        else resolve(stdout);
+      });
+    });
+    outputFiles.push(outputFileName);
+  }
+
+  return {
+    kind: outputFiles.length === 1 ? 'single' : 'multi',
+    outputFiles,
+    jobOutputDir,
+    zipName: `${originalName}_split.zip`,
+    cleanupDirs: [path.dirname(inputPath), jobOutputDir],
+    dbJobId,
+  };
+}
+
 // PDF Compression endpoint using Ghostscript
 app.post('/compress-pdf', upload.single('file'), async (req, res) => {
   if (!req.file) {
@@ -522,6 +814,35 @@ app.post('/compress-pdf', upload.single('file'), async (req, res) => {
   ];
 
   try {
+    if (conversionQueue) {
+      const qJob = await conversionQueue.add('compress', {
+        kind: 'compress',
+        inputPathAbs,
+        inputPath,
+        jobId,
+        jobOutputDir,
+        originalName,
+        level,
+        dbJobId,
+      }, { removeOnComplete: true, removeOnFail: true });
+
+      const result = await waitForQueuedResult(qJob);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${result.outputFileName}"`);
+      res.setHeader('X-Original-Name', result.outputFileName);
+      res.setHeader('X-Original-Size', String(result.originalSize || 0));
+      res.setHeader('X-Compressed-Size', String(result.compressedSize || 0));
+      res.setHeader('X-Savings-Percent', String(result.savings || 0));
+
+      const fileStream = fs.createReadStream(result.outputPath);
+      fileStream.pipe(res);
+      fileStream.on('end', () => {
+        logJobComplete(dbJobId, 'completed', jobId, [{ name: result.outputFileName, path: result.outputPath, size: result.compressedSize }], null);
+        cleanup(...(result.cleanupDirs || [path.dirname(inputPath), jobOutputDir]));
+      });
+      return;
+    }
+
     await new Promise((resolve, reject) => {
       console.log(`[${jobId}] Running: gs ${args.join(' ')}`);
       execFile('gs', args, { timeout: 120000 }, (error, stdout, stderr) => {
@@ -534,15 +855,10 @@ app.post('/compress-pdf', upload.single('file'), async (req, res) => {
       });
     });
 
-    if (!fs.existsSync(outputPath)) {
-      throw new Error('Compression produced no output file');
-    }
-
+    if (!fs.existsSync(outputPath)) throw new Error('Compression produced no output file');
     const originalSize = fs.statSync(inputPathAbs).size;
     const compressedSize = fs.statSync(outputPath).size;
     const savings = Math.max(0, Math.round((1 - compressedSize / originalSize) * 100));
-
-    console.log(`[${jobId}] Compression complete: ${originalSize} -> ${compressedSize} (${savings}% saved)`);
 
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `attachment; filename="${outputFileName}"`);
@@ -553,7 +869,6 @@ app.post('/compress-pdf', upload.single('file'), async (req, res) => {
 
     const fileStream = fs.createReadStream(outputPath);
     fileStream.pipe(res);
-
     fileStream.on('end', () => {
       logJobComplete(dbJobId, 'completed', jobId, [{ name: outputFileName, path: outputPath, size: compressedSize }], null);
       cleanup(path.dirname(inputPath), jobOutputDir);
@@ -601,6 +916,54 @@ app.post('/split-pdf', upload.single('file'), async (req, res) => {
   try {
     const originalName = path.parse(req.file.originalname).name;
     const outputFiles = [];
+
+    if (conversionQueue) {
+      const qJob = await conversionQueue.add('split', {
+        kind: 'split',
+        inputPathAbs,
+        inputPath,
+        jobId,
+        jobOutputDir,
+        originalName,
+        ranges,
+        mergeRanges,
+        dbJobId,
+      }, { removeOnComplete: true, removeOnFail: true });
+
+      const result = await waitForQueuedResult(qJob);
+
+      if (result.kind === 'single') {
+        const filePath = path.join(result.jobOutputDir, result.outputFiles[0]);
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="${result.outputFiles[0]}"`);
+        res.setHeader('X-Original-Name', result.outputFiles[0]);
+        const fileStream = fs.createReadStream(filePath);
+        fileStream.pipe(res);
+        fileStream.on('end', () => {
+          logJobComplete(dbJobId, 'completed', jobId, result.outputFiles.map(f => ({ name: f })), null);
+          cleanup(...(result.cleanupDirs || [path.dirname(inputPath), jobOutputDir]));
+        });
+        return;
+      }
+
+      const zipName = result.zipName || `${originalName}_split.zip`;
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="${zipName}"`);
+      res.setHeader('X-Original-Name', zipName);
+
+      const archive = archiver('zip', { zlib: { level: 9 } });
+      archive.on('error', () => res.status(500).end());
+      archive.pipe(res);
+      result.outputFiles.forEach(file => {
+        archive.file(path.join(result.jobOutputDir, file), { name: file });
+      });
+      archive.finalize();
+      archive.on('end', () => {
+        logJobComplete(dbJobId, 'completed', jobId, result.outputFiles.map(f => ({ name: f })), null);
+        cleanup(...(result.cleanupDirs || [path.dirname(inputPath), jobOutputDir]));
+      });
+      return;
+    }
 
     if (mergeRanges) {
       // Merge all ranges into a single PDF
@@ -728,6 +1091,37 @@ app.post('/convert/:type', upload.single('file'), async (req, res) => {
   console.log(`[${jobId}] Output dir: ${jobOutputDir}`);
 
   try {
+    if (conversionQueue) {
+      const originalName = path.parse(req.file.originalname).name;
+      const qJob = await conversionQueue.add('convert', {
+        kind: 'convert',
+        conversionType,
+        conversion,
+        inputPathAbs,
+        inputPath,
+        jobId,
+        jobOutputDir,
+        originalName,
+        originalFileName: req.file.originalname,
+        userProfile,
+        dbJobId,
+      }, { removeOnComplete: true, removeOnFail: true });
+
+      const result = await waitForQueuedResult(qJob);
+
+      res.setHeader('Content-Type', result.contentType);
+      res.setHeader('Content-Disposition', `attachment; filename="${result.downloadName}"`);
+      res.setHeader('X-Original-Name', result.downloadName);
+
+      const fileStream = fs.createReadStream(result.outputPath);
+      fileStream.pipe(res);
+      fileStream.on('end', () => {
+        logJobComplete(dbJobId, 'completed', jobId, result.outputMeta || null, null);
+        cleanup(...(result.cleanupDirs || [path.dirname(inputPath), jobOutputDir, userProfile]));
+      });
+      return;
+    }
+
     if (conversion.pdfa) {
       // PDF/A via Ghostscript
       const outputFileName = path.parse(req.file.originalname).name + '_pdfa.pdf';

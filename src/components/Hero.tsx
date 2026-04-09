@@ -8,7 +8,7 @@ export const Hero = () => {
             <span className="text-primary">PDF</span> workspace, simplified
           </h1>
           <p className="text-muted-foreground text-sm md:text-base max-w-2xl mx-auto leading-relaxed">
-            Handle any PDF task in seconds — merge, split, compress, convert, and secure your documents
+            Handle any PDF task in seconds: merge, split, compress, convert, and secure your documents
             without signups or downloads. Powerful tools, zero hassle.
           </p>
         </div>

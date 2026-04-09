@@ -1,11 +1,12 @@
 import {
-  Sun, Moon, Menu, X, ChevronDown,
+  Menu, X, ChevronDown, AlertTriangle,
   FileText, FileImage, Image, FileType, Lock, Shrink,
   RotateCw, Droplets, Merge, Scissors, Globe, FileCheck
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
+import { supabase } from "@/lib/supabase";
 
 interface ToolItem {
   title: string;
@@ -83,10 +84,14 @@ const ToolLink = ({ tool, isActive, onNavigate }: { tool: ToolItem; isActive: bo
 };
 
 export const Header = () => {
-  const [isDark, setIsDark] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isConvertOpen, setIsConvertOpen] = useState(false);
   const [isAllToolsOpen, setIsAllToolsOpen] = useState(false);
+  const [isReportIssueOpen, setIsReportIssueOpen] = useState(false);
+  const [issueMessage, setIssueMessage] = useState('');
+  const [issueEmail, setIssueEmail] = useState('');
+  const [issueImage, setIssueImage] = useState<File | null>(null);
+  const [isSubmittingIssue, setIsSubmittingIssue] = useState(false);
   const convertRef = useRef<HTMLDivElement>(null);
   const convertMenuRef = useRef<HTMLDivElement>(null);
   const allToolsRef = useRef<HTMLDivElement>(null);
@@ -94,12 +99,8 @@ export const Header = () => {
   const location = useLocation();
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
-      setIsDark(true);
-      document.documentElement.classList.add('dark');
-    }
+    document.documentElement.classList.remove('dark');
+    localStorage.setItem('theme', 'light');
   }, []);
 
   useEffect(() => {
@@ -120,18 +121,6 @@ export const Header = () => {
     setIsAllToolsOpen(false);
   }, [location.pathname]);
 
-  const toggleTheme = () => {
-    const newTheme = !isDark;
-    setIsDark(newTheme);
-    if (newTheme) {
-      document.documentElement.classList.add('dark');
-      localStorage.setItem('theme', 'dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-      localStorage.setItem('theme', 'light');
-    }
-  };
-
   const closeAllMenus = () => {
     setIsConvertOpen(false);
     setIsAllToolsOpen(false);
@@ -140,19 +129,77 @@ export const Header = () => {
 
   const isActivePath = (path: string) => location.pathname === path;
 
+  const openReportIssueModal = () => {
+    setIssueMessage('');
+    setIssueEmail('');
+    setIssueImage(null);
+    setIsReportIssueOpen(true);
+  };
+
+  const submitIssue = async () => {
+    const message = issueMessage.trim();
+    if (!message || isSubmittingIssue) return;
+
+    try {
+      setIsSubmittingIssue(true);
+      let imagePath: string | null = null;
+
+      if (issueImage) {
+        const maxImageBytes = 5 * 1024 * 1024;
+        if (issueImage.size > maxImageBytes) {
+          alert('Image is too large. Maximum size is 5MB.');
+          setIsSubmittingIssue(false);
+          return;
+        }
+
+        const extension = issueImage.name.split('.').pop() || 'png';
+        const fileName = `${Date.now()}-${crypto.randomUUID()}.${extension}`;
+        const uploadPath = `reports/${fileName}`;
+
+        const { error: uploadError } = await supabase.storage
+          .from('issue-images')
+          .upload(uploadPath, issueImage);
+
+        if (uploadError) {
+          throw new Error(uploadError.message);
+        }
+        imagePath = uploadPath;
+      }
+
+      const { error: insertError } = await supabase
+        .from('reported_issues')
+        .insert({
+          message,
+          email: issueEmail.trim() || null,
+          page_path: window.location.pathname,
+          image_path: imagePath,
+          status: 'open',
+        });
+
+      if (insertError) {
+        throw new Error(insertError.message);
+      }
+
+      window.dispatchEvent(new Event('reported-issues-updated'));
+      setIsReportIssueOpen(false);
+    } catch (error: any) {
+      console.error('Failed to submit issue:', error?.message || error);
+    } finally {
+      setIsSubmittingIssue(false);
+    }
+  };
+
   return (
     <header className="border-b bg-background sticky top-0 z-50">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-[60px]">
           {/* Logo */}
           <Link to="/" onClick={() => { closeAllMenus(); window.scrollTo(0, 0); }} className="flex items-center gap-2 shrink-0">
-            <svg viewBox="0 0 32 32" className="w-8 h-8" fill="none">
-              <rect width="32" height="32" rx="6" fill="hsl(217 91% 50%)" />
-              <text x="16" y="22" textAnchor="middle" fill="white" fontSize="14" fontWeight="bold" fontFamily="Inter, sans-serif">♥</text>
-            </svg>
-            <span className="text-lg font-bold text-foreground hidden sm:inline">
-              We<span className="text-primary">Love</span>PDF
-            </span>
+            <img
+              src="/brand-logo.png"
+              alt="Pdf Ghar Logo"
+              className="h-10 w-auto object-contain"
+            />
           </Link>
 
           {/* Desktop Nav */}
@@ -197,11 +244,11 @@ export const Header = () => {
           {/* Right side */}
           <div className="flex items-center gap-2">
             <button
-              onClick={toggleTheme}
-              className="p-2 rounded-lg hover:bg-muted/60 transition-smooth"
-              aria-label="Toggle theme"
+              onClick={openReportIssueModal}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border rounded-md hover:bg-muted/60 transition-smooth"
             >
-              {isDark ? <Sun className="h-5 w-5 text-yellow-500" /> : <Moon className="h-5 w-5 text-muted-foreground" />}
+              <AlertTriangle className="h-3.5 w-3.5" />
+              Report Issue
             </button>
 
             <button
@@ -346,10 +393,66 @@ export const Header = () => {
                   ))}
                 </div>
                 <div className="mt-4 pt-3 border-t space-y-2">
+                  <button
+                    onClick={() => { closeAllMenus(); openReportIssueModal(); }}
+                    className="block text-sm text-muted-foreground hover:text-foreground transition-smooth"
+                  >
+                    Report Issue
+                  </button>
                   <Link to="/" className="block text-sm text-muted-foreground hover:text-foreground transition-smooth">Home</Link>
                   <Link to="/about" className="block text-sm text-muted-foreground hover:text-foreground transition-smooth">About Us</Link>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {isReportIssueOpen && (
+        <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-background rounded-xl border shadow-xl p-5">
+            <h3 className="text-lg font-semibold mb-1">Report an Issue</h3>
+            <p className="text-sm text-muted-foreground mb-4">Tell us what went wrong.</p>
+
+            <textarea
+              value={issueMessage}
+              onChange={(e) => setIssueMessage(e.target.value)}
+              placeholder="Describe the issue..."
+              className="w-full min-h-[110px] p-3 border rounded-md bg-background text-foreground"
+            />
+            <input
+              value={issueEmail}
+              onChange={(e) => setIssueEmail(e.target.value)}
+              placeholder="Your email (optional)"
+              className="w-full mt-3 p-2.5 border rounded-md bg-background text-foreground"
+            />
+            <input
+              type="file"
+              accept="image/*"
+              onChange={(e) => setIssueImage(e.target.files?.[0] || null)}
+              className="w-full mt-3 text-sm"
+            />
+            {issueImage && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Attached: {issueImage.name}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                onClick={() => setIsReportIssueOpen(false)}
+                disabled={isSubmittingIssue}
+                className="px-3 py-2 text-sm border rounded-md hover:bg-muted/60"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={submitIssue}
+                disabled={!issueMessage.trim() || isSubmittingIssue}
+                className="px-3 py-2 text-sm rounded-md bg-primary text-white disabled:opacity-50"
+              >
+                {isSubmittingIssue ? 'Submitting...' : 'Submit'}
+              </button>
             </div>
           </div>
         </div>

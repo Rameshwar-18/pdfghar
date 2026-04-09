@@ -140,7 +140,7 @@ export async function watermarkPDF(file: File, textOrConfig?: string | Watermark
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
 
   const config: WatermarkConfig = typeof textOrConfig === 'object' ? textOrConfig : {
-    text: typeof textOrConfig === 'string' ? textOrConfig : 'WeLovePDF',
+    text: typeof textOrConfig === 'string' ? textOrConfig : 'PDF Ghar',
     fontFamily: 'helvetica', fontSize: 40, bold: true, italic: false,
     color: { r: 0.5, g: 0.5, b: 0.5 }, opacity,
     position: 'center', mosaic: false, rotation: 45,
@@ -209,7 +209,7 @@ export async function executePdfOperation(
     case 'compress':
       return compressPDF(files[0]);
     case 'watermark':
-      return watermarkPDF(files[0], options?.watermarkConfig ?? options?.watermarkText ?? 'WeLovePDF', options?.watermarkOpacity ?? 0.15);
+      return watermarkPDF(files[0], options?.watermarkConfig ?? options?.watermarkText ?? 'PDF Ghar', options?.watermarkOpacity ?? 0.15);
     case 'unlock':
       return unlockPDF(files[0]);
     default:

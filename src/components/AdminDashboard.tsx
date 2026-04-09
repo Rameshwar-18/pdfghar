@@ -23,10 +23,7 @@ import {
   AlertTriangle,
   Monitor,
   Bell,
-  Maximize,
-  Minimize,
   ChevronDown,
-  ChevronUp,
   X,
   Plus,
   Timer
@@ -36,6 +33,19 @@ import { cleanupService } from '@/lib/cleanupService';
 import { fileExpirationService } from '@/lib/fileExpirationService';
 import { FileExpirationTest } from './FileExpirationTest';
 import { supabase } from '@/lib/supabase';
+
+type AdminTab = 'overview' | 'issues' | 'lightsail' | 'jobs' | 'files' | 'settings';
+
+interface ReportedIssue {
+  id: string;
+  message: string;
+  email?: string | null;
+  page_path?: string | null;
+  image_path?: string | null;
+  image_url?: string | null;
+  created_at: string;
+  status: 'open' | 'resolved';
+}
 
 export const AdminDashboard = () => {
   const [jobs, setJobs] = useState<ConversionJob[]>([]);
@@ -55,7 +65,7 @@ export const AdminDashboard = () => {
   const [cleanupResult, setCleanupResult] = useState<string>('');
   
   // Advanced state management
-  const [selectedTab, setSelectedTab] = useState<'overview' | 'lightsail' | 'jobs' | 'files' | 'settings'>('overview');
+  const [selectedTab, setSelectedTab] = useState<AdminTab>('overview');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed' | 'failed'>('all');
   const [autoRefresh, setAutoRefresh] = useState(false);
@@ -90,15 +100,14 @@ export const AdminDashboard = () => {
     averageProcessingTime: 0,
     errorRate: 0
   });
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [selectedTimeRange, setSelectedTimeRange] = useState<'1h' | '24h' | '7d' | '30d'>('24h');
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedJob, setSelectedJob] = useState<ConversionJob | null>(null);
   const [showJobModal, setShowJobModal] = useState(false);
   const [selectedFile, setSelectedFile] = useState<FileMetadata | null>(null);
   const [showFileModal, setShowFileModal] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
   const [selectedJobs, setSelectedJobs] = useState<string[]>([]);
+  const [reportedIssues, setReportedIssues] = useState<ReportedIssue[]>([]);
   const [databaseHealth, setDatabaseHealth] = useState({
     connected: true,
     lastCheck: new Date().toISOString(),
@@ -143,15 +152,13 @@ export const AdminDashboard = () => {
   // Load persistent settings from localStorage on component mount
   useEffect(() => {
     // Load all persistent settings
-    const savedSelectedTab = localStorage.getItem('adminSelectedTab') as 'overview' | 'lightsail' | 'jobs' | 'files' | 'settings' || 'overview';
+    const savedSelectedTab = (localStorage.getItem('adminSelectedTab') as AdminTab) || 'overview';
     const savedSearchTerm = localStorage.getItem('adminSearchTerm') || '';
     const savedStatusFilter = localStorage.getItem('adminStatusFilter') as 'all' | 'pending' | 'completed' | 'failed' || 'all';
     const savedAutoRefresh = localStorage.getItem('adminAutoRefresh') === 'true';
     const savedShowAdvanced = localStorage.getItem('adminShowAdvanced') === 'true';
-    const savedSidebarCollapsed = localStorage.getItem('adminSidebarCollapsed') === 'true';
     const savedSelectedTimeRange = localStorage.getItem('adminSelectedTimeRange') as '1h' | '24h' | '7d' | '30d' || '24h';
     const savedShowNotifications = localStorage.getItem('adminShowNotifications') === 'true';
-    const savedIsFullscreen = localStorage.getItem('adminIsFullscreen') === 'true';
 
     // Set all saved states
     setSelectedTab(savedSelectedTab);
@@ -159,10 +166,56 @@ export const AdminDashboard = () => {
     setStatusFilter(savedStatusFilter);
     setAutoRefresh(savedAutoRefresh);
     setShowAdvanced(savedShowAdvanced);
-    setSidebarCollapsed(savedSidebarCollapsed);
     setSelectedTimeRange(savedSelectedTimeRange);
     setShowNotifications(savedShowNotifications);
-    setIsFullscreen(savedIsFullscreen);
+  }, []);
+
+  const loadReportedIssues = async () => {
+    const { data, error } = await supabase
+      .from('reported_issues')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      console.error('Failed to load reported issues:', error);
+      return;
+    }
+
+    const issuesWithUrls: ReportedIssue[] = await Promise.all(
+      (data || []).map(async (issue: any) => {
+        if (!issue.image_path) return issue;
+        const { data: signedData } = await supabase.storage
+          .from('issue-images')
+          .createSignedUrl(issue.image_path, 3600);
+        return { ...issue, image_url: signedData?.signedUrl || null };
+      })
+    );
+
+    setReportedIssues(issuesWithUrls);
+  };
+
+  useEffect(() => {
+    loadReportedIssues();
+    const refreshIssues = () => {
+      loadReportedIssues();
+    };
+    window.addEventListener('reported-issues-updated', refreshIssues);
+    
+    const issuesChannel = supabase
+      .channel('reported-issues-live')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'reported_issues' },
+        () => {
+          loadReportedIssues();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      window.removeEventListener('reported-issues-updated', refreshIssues);
+      supabase.removeChannel(issuesChannel);
+    };
   }, []);
 
   // Load API health on mount
@@ -212,7 +265,7 @@ export const AdminDashboard = () => {
           ...prev,
           // Normalize status so "ok" from API counts as "healthy" for the banner
           status: data.status === 'ok' || !data.status ? 'healthy' : data.status,
-          uptime: `${data.nodeApi?.uptimeSeconds ?? 0}s`,
+          uptime: formatUptime(data.nodeApi?.uptimeSeconds ?? 0),
           responseTime: `${data.overallResponseTimeMs ?? 0}ms`,
           lastError: null,
         }));
@@ -258,21 +311,12 @@ export const AdminDashboard = () => {
   }, [showAdvanced]);
 
   useEffect(() => {
-    localStorage.setItem('adminSidebarCollapsed', sidebarCollapsed.toString());
-  }, [sidebarCollapsed]);
-
-  useEffect(() => {
     localStorage.setItem('adminSelectedTimeRange', selectedTimeRange);
   }, [selectedTimeRange]);
 
   useEffect(() => {
     localStorage.setItem('adminShowNotifications', showNotifications.toString());
   }, [showNotifications]);
-
-  useEffect(() => {
-    localStorage.setItem('adminIsFullscreen', isFullscreen.toString());
-  }, [isFullscreen]);
-
 
   useEffect(() => {
     loadDashboardData();
@@ -628,6 +672,46 @@ export const AdminDashboard = () => {
     const sizes = ['Bytes', 'KB', 'MB', 'GB'];
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  };
+
+  const formatUptime = (uptimeSeconds: number | null | undefined) => {
+    if (uptimeSeconds === null || uptimeSeconds === undefined || uptimeSeconds < 0) return '-';
+    const totalSeconds = Math.floor(uptimeSeconds);
+    const days = Math.floor(totalSeconds / 86400);
+    const hours = Math.floor((totalSeconds % 86400) / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    return `${days}d ${hours}h ${minutes}m`;
+  };
+
+  const updateReportedIssueStatus = async (issueId: string, status: 'open' | 'resolved') => {
+    const { error } = await supabase
+      .from('reported_issues')
+      .update({ status })
+      .eq('id', issueId);
+    if (error) {
+      alert(`Failed to update issue: ${error.message}`);
+      return;
+    }
+    await loadReportedIssues();
+  };
+
+  const deleteReportedIssue = async (issueId: string) => {
+    const issueToDelete = reportedIssues.find((issue) => issue.id === issueId);
+
+    const { error } = await supabase
+      .from('reported_issues')
+      .delete()
+      .eq('id', issueId);
+    if (error) {
+      alert(`Failed to delete issue: ${error.message}`);
+      return;
+    }
+
+    if (issueToDelete?.image_path) {
+      await supabase.storage.from('issue-images').remove([issueToDelete.image_path]);
+    }
+
+    await loadReportedIssues();
   };
 
   const formatProcessingTime = (ms: number | null | undefined, status: string) => {
@@ -1124,16 +1208,10 @@ export const AdminDashboard = () => {
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* Modern Header */}
-      <div className="bg-gradient-to-r from-blue-600 to-purple-600 text-white">
+      <div className="bg-blue-700 text-white">
         <div className="container mx-auto px-4 py-4">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <button
-                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-                className="p-2 hover:bg-white/10 rounded-lg transition-colors"
-              >
-                {sidebarCollapsed ? <ChevronDown className="h-5 w-5" /> : <ChevronUp className="h-5 w-5" />}
-              </button>
               <div className="flex items-center gap-3">
                 <div className="p-2 bg-white/20 rounded-lg">
                   <Monitor className="h-6 w-6" />
@@ -1286,13 +1364,6 @@ export const AdminDashboard = () => {
                    <RefreshCw className="h-4 w-4" />
                  </button>
 
-                 <button
-                   onClick={() => setIsFullscreen(!isFullscreen)}
-                   className="p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
-                   title={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
-                 >
-                   {isFullscreen ? <Minimize className="h-4 w-4" /> : <Maximize className="h-4 w-4" />}
-                 </button>
                </div>
             </div>
           </div>
@@ -1302,10 +1373,11 @@ export const AdminDashboard = () => {
       {/* Modern Navigation */}
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 shadow-sm">
         <div className="container mx-auto px-4">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex flex-wrap gap-1 sm:space-x-1">
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex items-center gap-1 sm:space-x-1 overflow-x-auto whitespace-nowrap pb-1">
               {[
                 { id: 'overview', label: 'Overview', icon: BarChart3, count: jobStats.total },
+                { id: 'issues', label: 'Issues', icon: AlertTriangle, count: reportedIssues.filter((i) => i.status === 'open').length },
                 { id: 'lightsail', label: 'Lightsail', icon: Monitor },
                 { id: 'jobs', label: 'Jobs', icon: Database, count: jobs.length },
                 { id: 'files', label: 'Files', icon: FileText, count: recentFiles.length },
@@ -1314,7 +1386,7 @@ export const AdminDashboard = () => {
                 <button
                   key={tab.id}
                   onClick={() => setSelectedTab(tab.id as any)}
-                   className={`flex items-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 sm:py-3 border-b-2 transition-all duration-200 text-sm sm:text-base ${
+                   className={`flex items-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 sm:py-3 border-b-2 transition-all duration-200 text-sm sm:text-base whitespace-nowrap ${
                      selectedTab === tab.id
                        ? 'border-blue-500 text-blue-600 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-400'
                        : 'border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 hover:bg-gray-50 dark:hover:bg-gray-700'
@@ -1379,6 +1451,84 @@ export const AdminDashboard = () => {
         {selectedTab === 'overview' && (
           <div className="space-y-6">
             {/* Existing overview content (stats, activity, etc.) stays below */}
+          </div>
+        )}
+
+        {selectedTab === 'issues' && (
+          <div className="space-y-4">
+            <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold flex items-center gap-2">
+                  <AlertTriangle className="h-5 w-5 text-orange-500" />
+                  Reported Issues
+                </h3>
+                <span className="text-sm text-muted-foreground">
+                  {reportedIssues.length} total
+                </span>
+              </div>
+
+              {reportedIssues.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No issues reported yet.</p>
+              ) : (
+                <div className="space-y-3">
+                  {reportedIssues.map((issue) => (
+                    <div key={issue.id} className="border rounded-lg p-4">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-1">
+                          <p className="text-sm text-foreground">{issue.message}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {new Date(issue.created_at).toLocaleString()}
+                            {issue.page_path ? ` • ${issue.page_path}` : ''}
+                            {issue.email ? ` • ${issue.email}` : ''}
+                          </p>
+                          {issue.image_url && (
+                            <a
+                              href={issue.image_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-xs text-blue-600 hover:underline"
+                            >
+                              View attached image
+                            </a>
+                          )}
+                        </div>
+                        <span className={`px-2 py-1 text-xs rounded-full ${
+                          issue.status === 'resolved'
+                            ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+                            : 'bg-orange-100 text-orange-700 dark:bg-orange-900/20 dark:text-orange-400'
+                        }`}>
+                          {issue.status}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 mt-3">
+                        {issue.status === 'open' ? (
+                          <button
+                            onClick={() => updateReportedIssueStatus(issue.id, 'resolved')}
+                            className="px-3 py-1.5 text-xs rounded-md bg-green-600 text-white hover:bg-green-700"
+                          >
+                            Mark Resolved
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => updateReportedIssueStatus(issue.id, 'open')}
+                            className="px-3 py-1.5 text-xs rounded-md border hover:bg-muted/60"
+                          >
+                            Reopen
+                          </button>
+                        )}
+                        <button
+                          onClick={() => deleteReportedIssue(issue.id)}
+                          className="px-3 py-1.5 text-xs rounded-md border text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1502,7 +1652,7 @@ export const AdminDashboard = () => {
                     <span className="text-gray-500 dark:text-gray-400">Node uptime</span>
                     <span className="font-mono text-gray-900 dark:text-gray-100">
                       {apiHealth.nodeApi?.uptimeSeconds !== undefined
-                        ? `${Math.floor(apiHealth.nodeApi.uptimeSeconds / 60)} min`
+                        ? formatUptime(apiHealth.nodeApi.uptimeSeconds)
                         : '—'}
                     </span>
                   </div>

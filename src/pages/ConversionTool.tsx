@@ -304,7 +304,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       <footer className="border-t py-6">
         <div className="container mx-auto px-4 text-center">
           <p className="text-xs text-muted-foreground">
-            © WeLovePDF {new Date().getFullYear()} ® - Your PDF Editor
+            © PDF Ghar {new Date().getFullYear()} ® - Your PDF Editor
           </p>
         </div>
       </footer>

@@ -1,4 +1,4 @@
--- WeLovePDF Supabase Database Setup
+-- Pdf Ghar Supabase Database Setup
 -- Run this SQL in Supabase Dashboard > SQL Editor
 
 -- 1. Create file_processing_jobs table
@@ -88,3 +88,53 @@ CREATE POLICY "Allow anonymous read from pdf-files"
 CREATE POLICY "Allow anonymous delete from pdf-files"
   ON storage.objects FOR DELETE
   TO anon USING (bucket_id = 'pdf-files');
+
+-- 8. Create reported_issues table
+CREATE TABLE IF NOT EXISTS public.reported_issues (
+  id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
+  message TEXT NOT NULL,
+  email TEXT,
+  page_path TEXT,
+  image_path TEXT,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+ALTER TABLE public.reported_issues ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Allow anonymous insert on reported_issues"
+  ON public.reported_issues FOR INSERT
+  TO anon WITH CHECK (true);
+
+CREATE POLICY "Allow anonymous select on reported_issues"
+  ON public.reported_issues FOR SELECT
+  TO anon USING (true);
+
+CREATE POLICY "Allow anonymous update on reported_issues"
+  ON public.reported_issues FOR UPDATE
+  TO anon USING (true) WITH CHECK (true);
+
+CREATE POLICY "Allow anonymous delete on reported_issues"
+  ON public.reported_issues FOR DELETE
+  TO anon USING (true);
+
+CREATE INDEX IF NOT EXISTS idx_reported_issues_created_at ON public.reported_issues (created_at);
+CREATE INDEX IF NOT EXISTS idx_reported_issues_status ON public.reported_issues (status);
+
+-- 9. Create storage bucket for issue screenshots
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('issue-images', 'issue-images', false)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE POLICY "Allow anonymous upload to issue-images"
+  ON storage.objects FOR INSERT
+  TO anon WITH CHECK (bucket_id = 'issue-images');
+
+CREATE POLICY "Allow anonymous read from issue-images"
+  ON storage.objects FOR SELECT
+  TO anon USING (bucket_id = 'issue-images');
+
+CREATE POLICY "Allow anonymous delete from issue-images"
+  ON storage.objects FOR DELETE
+  TO anon USING (bucket_id = 'issue-images');
