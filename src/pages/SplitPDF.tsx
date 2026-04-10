@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Header } from "@/components/Header";
-import { Upload, Loader2, Scissors, Plus, Trash2, X, FileIcon } from "lucide-react";
+import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
+import { Upload, Scissors, Plus, Trash2, X, FileIcon } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import * as pdfjsLib from "pdfjs-dist";
@@ -177,6 +178,7 @@ const SplitPDF = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
+      <ConversionLoadingOverlay open={isProcessing} statusText="Splitting PDF..." />
       <Header />
 
       {isDragActive && (
@@ -423,10 +425,7 @@ const SplitPDF = () => {
                   className="w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
                 >
                   {isProcessing ? (
-                    <>
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      Splitting...
-                    </>
+                    "Splitting..."
                   ) : (
                     <>
                       <Scissors className="h-5 w-5" />

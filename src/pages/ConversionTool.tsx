@@ -1,6 +1,7 @@
 import { useState, useCallback } from "react";
 import { Header } from "@/components/Header";
-import { Download, Loader2, Upload, File as FileIcon, X } from "lucide-react";
+import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
+import { Download, Upload, File as FileIcon, X } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { convertJPGToPDF, convertPDFToJPG, downloadFile, downloadMultipleFiles } from "@/lib/conversionUtils";
@@ -120,6 +121,33 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
     return 'unknown';
   };
 
+  const getOutputDisplayName = (): string => {
+    switch (outputFormat) {
+      case "DOCX":
+        return "Word";
+      case "PPTX":
+        return "PowerPoint";
+      case "XLSX":
+        return "Excel";
+      case "PDF/A":
+        return "PDF/A";
+      case "JPG":
+        return "JPG";
+      case "PDF":
+        return "PDF";
+      default:
+        return outputFormat;
+    }
+  };
+
+  const getProcessingStatusText = (): string => {
+    if (pdfOperation === "merge") return "Merging PDFs...";
+    if (pdfOperation === "unlock") return "Unlocking PDF...";
+    const input = getFileTypeLabel();
+    const out = getOutputDisplayName();
+    return `Converting ${input} to ${out}...`;
+  };
+
   const handleConversion = async () => {
     if (files.length === 0) {
       toast({ title: "No files selected", description: "Please select files to convert", variant: "destructive" });
@@ -184,6 +212,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
+      <ConversionLoadingOverlay open={isProcessing} statusText={getProcessingStatusText()} />
       <Header />
 
       {/* Drag overlay */}
@@ -277,10 +306,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                   className="w-full flex items-center justify-center gap-2 min-w-[280px] sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
                 >
                 {isProcessing ? (
-                  <>
-                    <Loader2 className="h-5 w-5 animate-spin" />
-                    Processing...
-                  </>
+                  "Processing..."
                 ) : (
                   <>
                     <Download className="h-5 w-5" />

@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Header } from "@/components/Header";
-import { Download, Loader2, Upload, FileIcon, X, CheckCircle2 } from "lucide-react";
+import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
+import { Download, Upload, FileIcon, X, CheckCircle2 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import * as pdfjsLib from "pdfjs-dist";
@@ -128,6 +129,7 @@ const CompressPDF = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
+      <ConversionLoadingOverlay open={isProcessing} statusText="Compressing PDF..." />
       <Header />
 
       {isDragActive && (
@@ -282,10 +284,7 @@ const CompressPDF = () => {
                   className="w-full mt-5 flex items-center justify-center gap-2 py-4 rounded-xl bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
                 >
                   {isProcessing ? (
-                    <>
-                      <Loader2 className="h-5 w-5 animate-spin" />
-                      Compressing...
-                    </>
+                    "Compressing..."
                   ) : (
                     <>
                       <Download className="h-5 w-5" />

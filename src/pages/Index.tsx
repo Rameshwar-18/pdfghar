@@ -167,13 +167,11 @@ const Index = () => {
 
           {/* Bottom bar */}
           <div className="border-t border-white/10 pt-6 flex flex-col md:flex-row items-center justify-between gap-4">
-            <p className="text-xs text-gray-500">
-              © PDF Ghar {new Date().getFullYear()} ® · Your PDF Editor
+            <p className="text-sm md:text-base font-bold text-amber-300 md:ml-8">
+              Special Thanks to Pavan
             </p>
-            <div className="flex items-center gap-6">
-              <Link to="/about" className="text-xs text-gray-500 hover:text-gray-300 transition-smooth">About</Link>
-              <span className="text-xs text-gray-500">Privacy Policy</span>
-              <span className="text-xs text-gray-500">Terms of Service</span>
+            <div className="flex items-center gap-6 md:mr-8">
+              <span className="text-sm md:text-base font-bold text-amber-300">Develop by Katta Group</span>
             </div>
           </div>
         </div>

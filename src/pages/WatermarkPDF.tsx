@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Header } from "@/components/Header";
-import { Upload, Loader2, X, Bold, Italic, Underline, Grid3X3 } from "lucide-react";
+import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
+import { Upload, X, Bold, Italic, Underline, Grid3X3 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { watermarkPDF, WatermarkConfig } from "@/lib/pdfOperations";
@@ -155,6 +156,7 @@ const WatermarkPDF = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
+      <ConversionLoadingOverlay open={isProcessing} statusText="Adding watermark..." />
       <Header />
 
       {isDragActive && (
@@ -463,10 +465,7 @@ const WatermarkPDF = () => {
                     className="w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
                   >
                     {isProcessing ? (
-                      <>
-                        <Loader2 className="h-5 w-5 animate-spin" />
-                        Adding watermark...
-                      </>
+                      "Adding watermark..."
                     ) : (
                       "Add watermark"
                     )}
