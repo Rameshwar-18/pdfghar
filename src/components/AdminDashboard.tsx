@@ -334,7 +334,6 @@ export const AdminDashboard = () => {
           table: 'file_processing_jobs' 
         }, 
         (payload) => {
-          console.log('Job change detected:', payload);
           
           // Add notification based on job status
           if (payload.eventType === 'UPDATE') {
@@ -369,7 +368,6 @@ export const AdminDashboard = () => {
           table: 'file_uploads' 
         }, 
         (payload) => {
-          console.log('File change detected:', payload);
           
           // Add notification for new files
           if (payload.eventType === 'INSERT') {
@@ -540,10 +538,8 @@ export const AdminDashboard = () => {
       // Check database health first
       const isHealthy = await checkDatabaseHealth();
       if (!isHealthy) {
-        console.warn('Database health check failed, but continuing with data load...');
       }
       
-      console.log('Loading dashboard data...');
       
       const [jobsData, filesData, statsData, storageData, storageCheck] = await Promise.all([
         databaseService.getJobs(20),
@@ -552,13 +548,6 @@ export const AdminDashboard = () => {
         databaseService.getStorageStats(),
         databaseService.checkStorageAndCleanup()
       ]);
-
-      console.log('Dashboard data loaded:', {
-        jobs: jobsData.length,
-        files: filesData.length,
-        stats: statsData,
-        storage: storageData
-      });
 
       // Calculate processing time for jobs that don't have it
       const jobsWithProcessingTime = jobsData.map(job => {
@@ -735,11 +724,8 @@ export const AdminDashboard = () => {
 
   const handleDownloadJob = async (job: ConversionJob) => {
     try {
-      console.log('Downloading job:', job);
-      console.log('Job output files:', job.output_files);
       
       if (!job.output_files || !Array.isArray(job.output_files) || job.output_files.length === 0) {
-        console.log('No output files available');
         setCleanupResult('No output files available for download');
         alert('No output files available for download');
         return;
@@ -749,7 +735,6 @@ export const AdminDashboard = () => {
       
       // Check if the output file has a direct URL (from ConvertAPI)
       if (outputFile.Url) {
-        console.log('Using direct URL from ConvertAPI:', outputFile.Url);
         
         // Create download link and trigger download
         const link = document.createElement('a');
@@ -766,17 +751,14 @@ export const AdminDashboard = () => {
       
       // Check if the output file has a path (stored in Supabase)
       if (!outputFile.path) {
-        console.log('Output file missing both URL and path properties');
         setCleanupResult('Output file missing download information');
         alert('Output file missing download information');
         return;
       }
 
-      console.log('Attempting to download file from Supabase:', outputFile.path);
       
       // Get download URL for the first output file
       const downloadUrl = await databaseService.getDownloadUrl(outputFile.path);
-      console.log('Download URL generated:', downloadUrl);
       
       // Create download link and trigger download
       const link = document.createElement('a');
@@ -799,12 +781,10 @@ export const AdminDashboard = () => {
     if (confirm(`Are you sure you want to delete job "${job.job_type}"?`)) {
       try {
         setLoading(true);
-        console.log('Deleting job:', job);
         
         // Delete associated files first
         if (job.output_files && job.output_files.length > 0) {
           const filePaths = job.output_files.map(file => file.path);
-          console.log('Deleting files from storage:', filePaths);
           
           const { error: storageError } = await supabase.storage
             .from('pdf-files')
@@ -813,7 +793,6 @@ export const AdminDashboard = () => {
           if (storageError) {
             console.error('Error deleting files from storage:', storageError);
           } else {
-            console.log('Files deleted from storage successfully');
           }
         }
         
@@ -827,7 +806,6 @@ export const AdminDashboard = () => {
           throw new Error(`Failed to delete job: ${error.message}`);
         }
 
-        console.log('Job deleted from database successfully');
         setCleanupResult(`Job "${job.job_type}" deleted successfully`);
         
         // Refresh data
@@ -947,7 +925,6 @@ export const AdminDashboard = () => {
 
   const handleDownloadFile = async (file: FileMetadata) => {
     try {
-      console.log('Downloading file:', file);
       
       // Create download URL from file path
       const downloadUrl = await databaseService.getDownloadUrl(file.file_path);
@@ -961,7 +938,6 @@ export const AdminDashboard = () => {
         link.click();
         document.body.removeChild(link);
         
-        console.log('File download initiated:', file.file_name);
         setCleanupResult(`Download started: ${file.file_name}`);
       } else {
         console.error('No download URL available for file:', file.file_name);
@@ -974,7 +950,6 @@ export const AdminDashboard = () => {
   };
 
   const handleViewFile = (file: FileMetadata) => {
-    console.log('Viewing file details:', file);
     setSelectedFile(file);
     setShowFileModal(true);
     setCleanupResult(`Viewing file: ${file.file_name}`);
@@ -1015,7 +990,6 @@ export const AdminDashboard = () => {
   const handleCreateTestJob = async () => {
     try {
       setLoading(true);
-      console.log('Creating test job...');
       
       const jobId = await databaseService.createJob(
         'test_job',
@@ -1027,7 +1001,6 @@ export const AdminDashboard = () => {
         }]
       );
       
-      console.log('Test job created:', jobId);
       
       // Update job status to completed
       await databaseService.updateJobWithProcessingTime(jobId, 'completed', [{
@@ -1036,7 +1009,6 @@ export const AdminDashboard = () => {
         size: 2048
       }]);
       
-      console.log('Test job completed');
       setCleanupResult(`Test job created and completed: ${jobId}`);
       await loadDashboardData(); // Refresh data
     } catch (error) {
@@ -1050,7 +1022,6 @@ export const AdminDashboard = () => {
   const handleCheckDatabase = async () => {
     try {
       setLoading(true);
-      console.log('Checking database connection...');
       
       // Test basic connection
       const { data, error } = await supabase
@@ -1062,7 +1033,6 @@ export const AdminDashboard = () => {
         throw new Error(`Database connection failed: ${error.message}`);
       }
       
-      console.log('Database connection successful');
       setCleanupResult('Database connection successful! Tables are accessible.');
       
       // Try to get current data
@@ -1078,7 +1048,6 @@ export const AdminDashboard = () => {
   const handleExportData = async () => {
     try {
       setLoading(true);
-      console.log('Exporting data...');
       
       // Get all jobs and files data
       const [jobsData, filesData] = await Promise.all([

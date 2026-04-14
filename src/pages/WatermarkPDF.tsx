@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
-import { Upload, X, Bold, Italic, Underline, Grid3X3 } from "lucide-react";
+import { Upload, X, Bold, Italic, Grid3X3 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { watermarkPDF, WatermarkConfig } from "@/lib/pdfOperations";

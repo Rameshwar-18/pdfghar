@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
-import { Upload, Scissors, Plus, Trash2, X, FileIcon } from "lucide-react";
+import { Upload, Scissors, Plus, Trash2, X, File as FileIcon, Loader2 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import * as pdfjsLib from "pdfjs-dist";

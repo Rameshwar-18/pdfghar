@@ -36,20 +36,14 @@ export class CleanupService {
     // fileExpirationService.stopExpirationCleanup();
     
     this.isRunning = false;
-    console.log('Auto cleanup service stopped');
   }
 
   private async performCleanup(): Promise<void> {
     try {
       const result = await databaseService.checkStorageAndCleanup();
 
-      if (result.shouldCleanup) {
-        console.log(`Storage cleanup: ${result.currentUsage.toFixed(1)}%, removed ${result.filesDeleted} file(s)`);
-
-        if (result.currentUsage > 90) {
-          const aggressiveResult = await databaseService.aggressiveCleanup();
-          console.log(`Aggressive cleanup removed ${aggressiveResult} file(s)`);
-        }
+      if (result.shouldCleanup && result.currentUsage > 90) {
+        await databaseService.aggressiveCleanup();
       }
     } catch {
       // Silently ignore — will retry on next interval
@@ -143,7 +137,6 @@ export class CleanupService {
   // Emergency cleanup - remove all files older than 30 minutes
   async emergencyCleanup(): Promise<number> {
     try {
-      console.log('Performing emergency cleanup...');
       const cutoffDate = new Date();
       cutoffDate.setMinutes(cutoffDate.getMinutes() - 30); // 30 minutes ago
 
@@ -184,7 +177,6 @@ export class CleanupService {
         return 0;
       }
 
-      console.log(`Emergency cleanup removed ${oldFiles.length} files`);
       return oldFiles.length;
     } catch (error) {
       console.error('Error during emergency cleanup:', error);

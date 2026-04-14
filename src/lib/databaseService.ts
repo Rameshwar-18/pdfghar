@@ -36,8 +36,6 @@ export class DatabaseService {
     inputFiles: Array<{ name: string; path: string; size: number; mimeType: string }>,
     parameters?: Record<string, any>
   ): Promise<string> {
-    console.log('Creating job:', { jobType, inputFiles, parameters });
-    
     const { data, error } = await supabase
       .from('file_processing_jobs')
       .insert({
@@ -50,11 +48,9 @@ export class DatabaseService {
       .single()
 
     if (error) {
-      console.error('Error creating job:', error);
       throw new Error(`Failed to create job: ${error.message}`)
     }
 
-    console.log('Job created successfully:', data.id);
     return data.id
   }
 
@@ -104,14 +100,7 @@ export class DatabaseService {
         throw new Error(`Failed to fetch job: ${fetchError.message}`)
       }
 
-      // Calculate processing time for logging purposes
-      const createdAt = new Date(jobData.created_at)
-      const now = new Date()
-      const processingTimeMs = now.getTime() - createdAt.getTime()
-      
-      console.log(`Job ${jobId} processing time: ${processingTimeMs}ms`)
-
-      // Update job without processing time (since column doesn't exist)
+      // Update job (processing_time_ms column doesn't exist in schema)
       await this.updateJobStatus(jobId, status, outputFiles, errorMessage)
 
       // If job is completed and has output files, schedule them for automatic deletion
@@ -129,15 +118,11 @@ export class DatabaseService {
               )
             }
           }
-          console.log(`Scheduled ${outputFiles.length} files for automatic deletion after 1 minute`)
         } catch (expirationError) {
-          console.error('Error scheduling file deletion:', expirationError)
           // Don't throw error here as the main job update was successful
         }
       }
     } catch (error) {
-      console.error('Error updating job with processing time:', error)
-      // Fallback to regular update without processing time
       await this.updateJobStatus(jobId, status, outputFiles, errorMessage)
     }
   }
@@ -147,10 +132,8 @@ export class DatabaseService {
     try {
       // Since processing_time_ms column doesn't exist, just return 0
       // This method is kept for compatibility but doesn't actually update anything
-      console.log('Processing time update skipped - column does not exist in database schema');
       return 0;
-    } catch (error) {
-      console.error('Error updating processing time for jobs:', error);
+    } catch {
       return 0;
     }
   }
@@ -163,10 +146,7 @@ export class DatabaseService {
       .eq('id', jobId)
       .single()
 
-    if (error) {
-      console.error('Error fetching job status:', error)
-      return null
-    }
+    if (error) return null
 
     return data
   }
@@ -198,14 +178,11 @@ export class DatabaseService {
     // Clean the file path - remove any leading slashes or invalid characters
     const cleanPath = filePath.replace(/^\/+/, '').replace(/\\/g, '/')
     
-    console.log('Creating signed URL for path:', cleanPath)
-
     const { data, error } = await supabase.storage
       .from('pdf-files')
       .createSignedUrl(cleanPath, 3600) // 1 hour expiry
 
     if (error) {
-      console.error('Error creating signed URL:', error)
       throw new Error(`Failed to generate download URL: ${error.message}`)
     }
 
@@ -244,7 +221,6 @@ export class DatabaseService {
   // Get all jobs with pagination
   async getJobs(limit: number = 50, offset: number = 0): Promise<ConversionJob[]> {
     try {
-      console.log('Fetching jobs from database...');
       const { data, error } = await supabase
         .from('file_processing_jobs')
         .select('*')
@@ -252,14 +228,11 @@ export class DatabaseService {
         .range(offset, offset + limit - 1);
 
       if (error) {
-        console.error('Database error:', error);
         throw new Error(`Failed to fetch jobs: ${error.message}`);
       }
 
-      console.log('Jobs fetched:', data?.length || 0);
       return data || [];
     } catch (error) {
-      console.error('Error fetching jobs:', error);
       throw error;
     }
   }
@@ -289,7 +262,6 @@ export class DatabaseService {
 
       return stats;
     } catch (error) {
-      console.error('Error fetching job stats:', error);
       throw error;
     }
   }
@@ -303,14 +275,10 @@ export class DatabaseService {
         .eq('id', fileId)
         .single();
 
-      if (error) {
-        console.error('Error fetching file metadata:', error);
-        return null;
-      }
+      if (error) return null;
 
       return data;
-    } catch (error) {
-      console.error('Failed to get file metadata:', error);
+    } catch {
       return null;
     }
   }
@@ -330,7 +298,6 @@ export class DatabaseService {
 
       return data || [];
     } catch (error) {
-      console.error('Error fetching recent files:', error);
       throw error;
     }
   }
@@ -350,7 +317,6 @@ export class DatabaseService {
         throw new Error(`Failed to update file metadata: ${error.message}`);
       }
     } catch (error) {
-      console.error('Error updating file metadata:', error);
       throw error;
     }
   }
@@ -369,9 +335,7 @@ export class DatabaseService {
         .from('pdf-files')
         .remove([fileData.file_path]);
 
-      if (storageError) {
-        console.error('Error deleting file from storage:', storageError);
-      }
+      if (storageError) { /* storage deletion failed, continue with DB cleanup */ }
 
       // Delete from database
       const { error: dbError } = await supabase
@@ -383,7 +347,6 @@ export class DatabaseService {
         throw new Error(`Failed to delete file metadata: ${dbError.message}`);
       }
     } catch (error) {
-      console.error('Error deleting file:', error);
       throw error;
     }
   }
@@ -401,40 +364,25 @@ export class DatabaseService {
         .select('file_path')
         .lt('created_at', cutoffDate.toISOString());
 
-      if (fetchError) {
-        console.error('Error fetching old files:', fetchError);
-        return 0;
-      }
+      if (fetchError) return 0;
+      if (!oldFiles || oldFiles.length === 0) return 0;
 
-      if (!oldFiles || oldFiles.length === 0) {
-        return 0;
-      }
-
-      // Delete from storage
       const filePaths = oldFiles.map(file => file.file_path);
       const { error: deleteError } = await supabase.storage
         .from('pdf-files')
         .remove(filePaths);
 
-      if (deleteError) {
-        console.error('Error deleting old files from storage:', deleteError);
-        return 0;
-      }
+      if (deleteError) return 0;
 
-      // Delete from database
       const { error: dbError } = await supabase
         .from('file_uploads')
         .delete()
         .lt('created_at', cutoffDate.toISOString());
 
-      if (dbError) {
-        console.error('Error deleting old file records:', dbError);
-        return 0;
-      }
+      if (dbError) return 0;
 
       return oldFiles.length;
-    } catch (error) {
-      console.error('Failed to cleanup old files:', error);
+    } catch {
       return 0;
     }
   }
@@ -443,48 +391,32 @@ export class DatabaseService {
   async aggressiveCleanup(): Promise<number> {
     try {
       const cutoffDate = new Date();
-      cutoffDate.setHours(cutoffDate.getHours() - 1); // 1 hour ago
+      cutoffDate.setHours(cutoffDate.getHours() - 1);
 
-      // Get files older than 1 hour
       const { data: oldFiles, error: fetchError } = await supabase
         .from('file_uploads')
         .select('file_path')
         .lt('created_at', cutoffDate.toISOString());
 
-      if (fetchError) {
-        console.error('Error fetching old files:', fetchError);
-        return 0;
-      }
+      if (fetchError) return 0;
+      if (!oldFiles || oldFiles.length === 0) return 0;
 
-      if (!oldFiles || oldFiles.length === 0) {
-        return 0;
-      }
-
-      // Delete from storage
       const filePaths = oldFiles.map(file => file.file_path);
       const { error: deleteError } = await supabase.storage
         .from('pdf-files')
         .remove(filePaths);
 
-      if (deleteError) {
-        console.error('Error deleting old files from storage:', deleteError);
-        return 0;
-      }
+      if (deleteError) return 0;
 
-      // Delete from database
       const { error: dbError } = await supabase
         .from('file_uploads')
         .delete()
         .lt('created_at', cutoffDate.toISOString());
 
-      if (dbError) {
-        console.error('Error deleting old file records:', dbError);
-        return 0;
-      }
+      if (dbError) return 0;
 
       return oldFiles.length;
-    } catch (error) {
-      console.error('Failed to aggressive cleanup:', error);
+    } catch {
       return 0;
     }
   }
@@ -516,8 +448,7 @@ export class DatabaseService {
         currentUsage: usagePercentage,
         filesDeleted
       };
-    } catch (error) {
-      console.error('Error checking storage:', error);
+    } catch {
       return {
         shouldCleanup: false,
         currentUsage: 0,
@@ -551,7 +482,6 @@ export class DatabaseService {
         averageFileSize: Math.round(averageFileSize)
       };
     } catch (error) {
-      console.error('Error fetching storage stats:', error);
       throw error;
     }
   }

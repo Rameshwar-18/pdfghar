@@ -52,9 +52,7 @@ export const FileExpirationTest = () => {
         testDuration: 0
       });
 
-      // Wait for files to expire (1 minute + 30 seconds buffer)
-      console.log('Waiting for files to expire...');
-      await new Promise(resolve => setTimeout(resolve, 90000)); // 90 seconds
+      await new Promise(resolve => setTimeout(resolve, 90000));
 
       // Check if files were deleted
       const deletedCount = await fileExpirationService.manualExpirationCleanup();

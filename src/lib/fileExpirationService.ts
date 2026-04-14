@@ -42,7 +42,6 @@ export class FileExpirationService {
         mimeType
       );
 
-      console.log(`File scheduled for deletion after 1 minute: ${fileName}`);
     } catch (error) {
       console.error('Error scheduling file deletion:', error);
       throw error;
@@ -70,7 +69,6 @@ export class FileExpirationService {
           file.mimeType
         );
 
-        console.log(`File scheduled for deletion after 1 minute: ${file.name}`);
       }
     } catch (error) {
       console.error('Error scheduling multiple files deletion:', error);
@@ -103,7 +101,6 @@ export class FileExpirationService {
       this.expirationInterval = null;
     }
     this.isRunning = false;
-    console.log('File expiration cleanup service stopped');
   }
 
   /**
@@ -120,8 +117,6 @@ export class FileExpirationService {
 
       if (fetchError) return;
       if (!expiredFiles || expiredFiles.length === 0) return;
-
-      console.log(`Deleting ${expiredFiles.length} expired file(s)`);
 
       const filePaths = expiredFiles.map(file => file.file_path);
       await databaseService.supabase.storage

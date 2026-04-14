@@ -43,21 +43,6 @@ const moreTools: ToolItem[] = [
   { title: "Watermark PDF", to: "/watermark-pdf", icon: Droplets, color: "#ab47bc" },
 ];
 
-const allToolsFlat = [...organizeTools, ...convertFromTools, ...convertToTools, ...moreTools];
-
-const convertDropdownTools = [
-  { title: "PDF to Word", to: "/pdf-to-word" },
-  { title: "PDF to PowerPoint", to: "/pdf-to-ppt" },
-  { title: "PDF to Excel", to: "/pdf-to-excel" },
-  { title: "PDF to JPG", to: "/pdf-to-jpg" },
-  { title: "Word to PDF", to: "/word-to-pdf" },
-  { title: "PowerPoint to PDF", to: "/ppt-to-pdf" },
-  { title: "Excel to PDF", to: "/excel-to-pdf" },
-  { title: "JPG to PDF", to: "/jpg-to-pdf" },
-  { title: "HTML to PDF", to: "/html-to-pdf" },
-  { title: "PDF to PDF/A", to: "/pdf-to-pdfa" },
-];
-
 const navLinks = [
   { label: "MERGE PDF", to: "/merge-pdf" },
   { label: "SPLIT PDF", to: "/split-pdf" },

@@ -1,7 +1,7 @@
 import { Header } from "@/components/Header";
 import { Link } from "react-router-dom";
 import {
-  Shield, Clock, Users, FileText, Globe, Lock, Zap,
+  Shield, Users, Globe, Lock, Zap,
   CheckCircle2, ArrowRight, Sparkles, Target, Eye
 } from "lucide-react";
 
