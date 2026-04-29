@@ -167,19 +167,7 @@ const Index = () => {
             </div>
           </div>
 
-<<<<<<< Updated upstream
-          {/* Bottom bar */}
-          <div className="border-t border-white/10 pt-6 grid grid-cols-2 md:flex md:flex-row items-center md:justify-between gap-4">
-            <p className="text-sm md:text-base font-bold text-amber-300 text-left md:ml-8">
-              Special Thanks to Pavan
-            </p>
-            <div className="flex items-center justify-end md:justify-start gap-6 md:mr-8">
-              <span className="text-sm md:text-base font-bold text-amber-300">Develop by Katta Group</span>
-            </div>
-          </div>
-=======
-          {/* Removed bottom-bar acknowledgements */}
->>>>>>> Stashed changes
+
         </div>
       </footer>
     </div>
