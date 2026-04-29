@@ -112,7 +112,7 @@ const Index = () => {
       </section>
 
       {/* Footer */}
-      <footer className="bg-[#1a1a2e] text-gray-300 pt-14 pb-8">
+      <footer className="bg-[#1a1a2e] text-gray-300 pt-14 pb-4">
         <div className="container mx-auto px-4">
           {/* Top section - Logo & description */}
           <div className="grid grid-cols-1 md:grid-cols-6 gap-10 mb-12">
@@ -167,6 +167,7 @@ const Index = () => {
             </div>
           </div>
 
+<<<<<<< Updated upstream
           {/* Bottom bar */}
           <div className="border-t border-white/10 pt-6 grid grid-cols-2 md:flex md:flex-row items-center md:justify-between gap-4">
             <p className="text-sm md:text-base font-bold text-amber-300 text-left md:ml-8">
@@ -176,6 +177,9 @@ const Index = () => {
               <span className="text-sm md:text-base font-bold text-amber-300">Develop by Katta Group</span>
             </div>
           </div>
+=======
+          {/* Removed bottom-bar acknowledgements */}
+>>>>>>> Stashed changes
         </div>
       </footer>
     </div>
