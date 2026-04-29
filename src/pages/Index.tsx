@@ -21,8 +21,8 @@ const categories: { key: Category; label: string }[] = [
 const tools: { title: string; description: string; icon: typeof FileText; to: string; color: string; category: Category[] }[] = [
   { title: "Merge PDF", description: "Combine PDFs in the order you want with the easiest PDF merger available.", icon: Merge, to: "/merge-pdf", color: "hsl(130 55% 48%)", category: ["organize"] },
   { title: "Split PDF", description: "Separate one page or a whole set for easy conversion into independent PDF files.", icon: Scissors, to: "/split-pdf", color: "hsl(262 70% 58%)", category: ["organize"] },
-  { title: "Compress PDF", description: "Reduce file size while optimizing for maximal PDF quality.", icon: Shrink, to: "/compress-pdf", color: "hsl(200 85% 50%)", category: ["organize"] },
-  { title: "PDF to Word", description: "Easily convert your PDF files into easy to edit DOC and DOCX documents. The converted WORD document is almost 100% accurate.", icon: FileText, to: "/pdf-to-word", color: "hsl(215 75% 55%)", category: ["convert"] },
+  { title: "Compress PDF", description: "Reduce file size while keeping maximum PDF quality optimal.", icon: Shrink, to: "/compress-pdf", color: "hsl(200 85% 50%)", category: ["organize"] },
+  { title: "PDF to Word", description: "Convert your PDF files into easy to edit DOC and DOCX documents.", icon: FileText, to: "/pdf-to-word", color: "hsl(215 75% 55%)", category: ["convert"] },
   { title: "PDF to PowerPoint", description: "Turn your PDF files into easy to edit PPT and PPTX slideshows.", icon: FileType, to: "/pdf-to-ppt", color: "hsl(25 90% 55%)", category: ["convert"] },
   { title: "PDF to Excel", description: "Pull data straight from PDFs into Excel spreadsheets in a few short seconds.", icon: FileType, to: "/pdf-to-excel", color: "hsl(145 65% 42%)", category: ["convert"] },
   { title: "Word to PDF", description: "Make DOC and DOCX files easy to read by converting them to PDF.", icon: FileText, to: "/word-to-pdf", color: "hsl(215 75% 55%)", category: ["convert"] },
@@ -31,7 +31,7 @@ const tools: { title: string; description: string; icon: typeof FileText; to: st
   { title: "PDF to JPG", description: "Convert each PDF page into a JPG or extract all images contained in a PDF.", icon: FileImage, to: "/pdf-to-jpg", color: "hsl(45 95% 55%)", category: ["convert"] },
   { title: "JPG to PDF", description: "Convert JPG images to PDF in seconds. Easily adjust orientation and margins.", icon: Image, to: "/jpg-to-pdf", color: "hsl(45 95% 55%)", category: ["convert"] },
   { title: "HTML to PDF", description: "Convert webpages in HTML to PDF. Copy and paste the URL of the page you want and convert it to PDF with a click.", icon: Globe, to: "/html-to-pdf", color: "hsl(340 75% 55%)", category: ["convert"] },
-  { title: "Rotate PDF", description: "Rotate your PDFs the way you need them. You can even rotate multiple PDFs at once!", icon: RotateCw, to: "/rotate-pdf", color: "hsl(170 60% 45%)", category: ["organize"] },
+  { title: "Rotate PDF", description: "Rotate your PDFs the way you need them. You can even rotate multiple PDFs at once.", icon: RotateCw, to: "/rotate-pdf", color: "hsl(170 60% 45%)", category: ["organize"] },
   { title: "Watermark", description: "Stamp an image or text over your PDF in seconds. Choose the typography, transparency and position.", icon: Droplets, to: "/watermark-pdf", color: "hsl(280 60% 55%)", category: ["security"] },
   { title: "Unlock PDF", description: "Remove PDF password security, giving you the freedom to use your PDFs as you want.", icon: Lock, to: "/unlock-pdf", color: "hsl(35 85% 50%)", category: ["security"] },
   { title: "PDF to PDF/A", description: "Transform your PDF to PDF/A, the ISO-standardized version of PDF for long-term archiving.", icon: FileCheck, to: "/pdf-to-pdfa", color: "hsl(190 70% 45%)", category: ["convert"] },
@@ -92,11 +92,11 @@ const Index = () => {
 
           <div className="grid grid-cols-2 md:grid-cols-3 gap-8 max-w-4xl mx-auto">
             {[
-              { icon: Zap, color: "text-primary", bg: "bg-primary/10", title: "Fast & Efficient", desc: "Lightning-fast processing powered by modern web technologies." },
+              { icon: Zap, color: "text-primary", bg: "bg-primary/10", title: "Fast & Efficient", desc: "Lightning fast processing powered by modern web technologies." },
               { icon: Shield, color: "text-green-600", bg: "bg-green-500/10", title: "Secure & Private", desc: "Files are processed securely and never permanently stored on our servers." },
               { icon: CheckCircle2, color: "text-blue-600", bg: "bg-blue-500/10", title: "Easy to Use", desc: "Simple, intuitive interface. No technical knowledge required." },
               { icon: FileText, color: "text-purple-600", bg: "bg-purple-500/10", title: "16+ PDF Tools", desc: "From conversion to security, every PDF tool you need in one place." },
-              { icon: Smartphone, color: "text-orange-600", bg: "bg-orange-500/10", title: "Works Everywhere", desc: "Use on any device — desktop, tablet, or mobile. No installation." },
+              { icon: Smartphone, color: "text-orange-600", bg: "bg-orange-500/10", title: "Works Everywhere", desc: "Use on any device; desktop, tablet, or mobile. No installation required." },
               { icon: Lock, color: "text-rose-600", bg: "bg-rose-500/10", title: "Privacy First", desc: "Files are automatically deleted after processing. Your privacy matters." },
             ].map((item) => (
               <div key={item.title} className="text-center space-y-3">
@@ -125,43 +125,45 @@ const Index = () => {
               </p>
             </div>
 
-            <div>
-              <h4 className="font-semibold text-white text-sm mb-4">Convert to PDF</h4>
-              <ul className="space-y-2.5">
-                <li><Link to="/word-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Word to PDF</Link></li>
-                <li><Link to="/ppt-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">PowerPoint to PDF</Link></li>
-                <li><Link to="/excel-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Excel to PDF</Link></li>
-                <li><Link to="/jpg-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">JPG to PDF</Link></li>
-                <li><Link to="/html-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">HTML to PDF</Link></li>
-              </ul>
-            </div>
+            <div className="md:col-span-4 grid grid-cols-2 md:grid-cols-4 gap-x-8 gap-y-8">
+              <div>
+                <h4 className="font-semibold text-white text-sm mb-4">Convert to PDF</h4>
+                <ul className="space-y-2.5">
+                  <li><Link to="/word-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Word to PDF</Link></li>
+                  <li><Link to="/ppt-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">PowerPoint to PDF</Link></li>
+                  <li><Link to="/excel-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Excel to PDF</Link></li>
+                  <li><Link to="/jpg-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">JPG to PDF</Link></li>
+                  <li><Link to="/html-to-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">HTML to PDF</Link></li>
+                </ul>
+              </div>
 
-            <div>
-              <h4 className="font-semibold text-white text-sm mb-4">Convert from PDF</h4>
-              <ul className="space-y-2.5">
-                <li><Link to="/pdf-to-word" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to Word</Link></li>
-                <li><Link to="/pdf-to-ppt" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to PowerPoint</Link></li>
-                <li><Link to="/pdf-to-excel" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to Excel</Link></li>
-                <li><Link to="/pdf-to-jpg" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to JPG</Link></li>
-                <li><Link to="/pdf-to-pdfa" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to PDF/A</Link></li>
-              </ul>
-            </div>
+              <div>
+                <h4 className="font-semibold text-white text-sm mb-4">Convert from PDF</h4>
+                <ul className="space-y-2.5">
+                  <li><Link to="/pdf-to-word" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to Word</Link></li>
+                  <li><Link to="/pdf-to-ppt" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to PowerPoint</Link></li>
+                  <li><Link to="/pdf-to-excel" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to Excel</Link></li>
+                  <li><Link to="/pdf-to-jpg" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to JPG</Link></li>
+                  <li><Link to="/pdf-to-pdfa" className="text-sm text-gray-400 hover:text-white transition-smooth">PDF to PDF/A</Link></li>
+                </ul>
+              </div>
 
-            <div>
-              <h4 className="font-semibold text-white text-sm mb-4">Organize</h4>
-              <ul className="space-y-2.5">
-                <li><Link to="/merge-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Merge PDF</Link></li>
-                <li><Link to="/split-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Split PDF</Link></li>
-                <li><Link to="/compress-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Compress PDF</Link></li>
-                <li><Link to="/rotate-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Rotate PDF</Link></li>
-              </ul>
-            </div>
+              <div>
+                <h4 className="font-semibold text-white text-sm mb-4">Organize</h4>
+                <ul className="space-y-2.5">
+                  <li><Link to="/merge-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Merge PDF</Link></li>
+                  <li><Link to="/split-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Split PDF</Link></li>
+                  <li><Link to="/compress-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Compress PDF</Link></li>
+                  <li><Link to="/rotate-pdf" className="text-sm text-gray-400 hover:text-white transition-smooth">Rotate PDF</Link></li>
+                </ul>
+              </div>
 
-            <div>
-              <h4 className="font-semibold text-white text-sm mb-4">Company</h4>
-              <ul className="space-y-2.5">
-                <li><Link to="/about" className="text-sm text-gray-400 hover:text-white transition-smooth">About Us</Link></li>
-              </ul>
+              <div>
+                <h4 className="font-semibold text-white text-sm mb-4">Company</h4>
+                <ul className="space-y-2.5">
+                  <li><Link to="/about" className="text-sm text-gray-400 hover:text-white transition-smooth">About Us</Link></li>
+                </ul>
+              </div>
             </div>
           </div>
 
