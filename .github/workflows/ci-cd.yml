@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
-      api: ${{ steps.changes.outputs.api }}
+      api_changed: ${{ steps.changes.outputs.api_changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,13 +33,22 @@ jobs:
         env:
           BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
         run: |
-          api=true
+          api_changed=false
+          test_api=true
           if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
-            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- libreoffice-api .github/deploy-api.sh .github/workflows/ci-cd.yml; then
-              api=false
+            # Compare the full push, including merges, deletions and nested files.
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- libreoffice-api/; then
+              if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- .github/deploy-api.sh .github/workflows/ci-cd.yml; then
+                test_api=false
+              fi
+            else
+              status=$?
+              [[ "$status" == 1 ]] || exit "$status"
+              api_changed=true
             fi
           fi
-          echo "api=$api" >> "$GITHUB_OUTPUT"
+          echo "api_changed=$api_changed" >> "$GITHUB_OUTPUT"
+          echo "test_api=$test_api" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -87,7 +96,7 @@ jobs:
           REDIS_PASSWORD=ci-only-redis-password docker compose -f libreoffice-api/docker-compose.yml config --quiet
 
       - name: Test the Docker stack with a temporary TLS certificate
-        if: steps.changes.outputs.api == 'true'
+        if: steps.changes.outputs.test_api == 'true'
         working-directory: libreoffice-api
         env:
           SERVER_API_KEY: ci-only-integration-key-not-for-production
@@ -135,7 +144,7 @@ jobs:
           docker compose exec -T -e SERVER_API_KEY="$SERVER_API_KEY" python-api python - < test_conversions.py
 
       - name: Show service diagnostics if a Docker check fails
-        if: failure() && steps.changes.outputs.api == 'true'
+        if: failure() && steps.changes.outputs.test_api == 'true'
         working-directory: libreoffice-api
         run: docker compose logs --tail 50 libreoffice-api python-api
 
@@ -143,8 +152,8 @@ jobs:
     needs: ci
     if: >-
       github.ref == 'refs/heads/main' &&
-      needs.ci.outputs.api == 'true' &&
-      ((github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true') ||
+      ((github.event_name == 'push' && needs.ci.outputs.api_changed == 'true' &&
+        vars.DEPLOY_ENABLED == 'true') ||
        (github.event_name == 'workflow_dispatch' && inputs.deploy_api))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
