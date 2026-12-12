@@ -64,7 +64,7 @@ The application is a single-page app (SPA) built with React and deployed on AWS 
 │              https://api.pdfghar.in                        │
 │                                                           │
 │  ┌─────────┐  ┌──────────────────┐  ┌─────────────────┐  │
-│  │  Nginx   │  │  Node.js API     │  │  Python API     │  │
+│  │  Nginx   │  │  Go API     │  │  Python API     │  │
 │  │  (SSL,   │──│  (LibreOffice,   │──│  (pdf2docx,     │  │
 │  │  proxy)  │  │   Ghostscript,   │  │   pdfplumber,   │  │
 │  │  :443    │  │   job queue)     │  │   pdf2image,    │  │
@@ -117,11 +117,11 @@ The application is a single-page app (SPA) built with React and deployed on AWS 
 
 | Technology  | Version  | Purpose                              |
 | ----------- | -------- | ------------------------------------ |
-| Node.js     | 20.x     | API server runtime                   |
-| Express     | —        | HTTP framework                       |
+| Go          | 1.26     | API server runtime                   |
+| net/http    | —        | HTTP framework                       |
 | LibreOffice | Headless | Document conversion (Office↔PDF)     |
 | Ghostscript | —        | PDF compression                      |
-| BullMQ      | —        | Redis-backed job queue               |
+| Go Redis      | —        | Redis-backed job queue               |
 | Python      | 3.11     | PDF→Office conversion service        |
 | Flask       | 3.0      | Python HTTP framework                |
 | pdf2docx    | 0.5.8    | PDF to Word conversion               |
@@ -217,7 +217,7 @@ pdf-ghar/
 │       └── fileExpirationService.ts # File auto-deletion after 1 minute
 │
 ├── libreoffice-api/                 # Backend API (Docker)
-│   ├── server.js                    # Express API server
+│   ├── main.go                    # Go API server
 │   ├── Dockerfile                   # Node + LibreOffice + Ghostscript image
 │   ├── package.json                 # Node dependencies
 │   ├── nginx.conf                   # Nginx reverse proxy (SSL termination)
@@ -372,10 +372,10 @@ The backend runs as 4 Docker containers orchestrated by `docker-compose.yml`:
 | **nginx**           | `nginx:alpine`                                | 80, 443         | —                   | SSL termination, reverse proxy |
 | **libreoffice-api** | Custom (Ubuntu 24.04 + LibreOffice + Node 20) | 3000 (internal) | 1.5 CPU, 1536MB RAM | Main API server                |
 | **python-api**      | Custom (Python 3.11 + Poppler + Tesseract)    | 3001 (internal) | 1.0 CPU, 1024MB RAM | PDF→Office conversion          |
-| **redis**           | `redis:7-alpine`                              | 6379 (internal) | —                   | Job queue (BullMQ)             |
+| **redis**           | `redis:7-alpine`                              | 6379 (internal) | —                   | Job queue (Go Redis)             |
 
 
-### Node.js API (`server.js`)
+### Go API (`main.go`)
 
 The browser sends JSON such as `{"route":"compress-pdf"}` to `POST /conversion-ticket` and uses the returned ticket for one upload within 120 seconds. Anonymous access is rate limited. Trusted non-browser integrations may instead send a new server-only key in `x-api-key`. Private health metrics require a Supabase admin bearer token.
 
@@ -384,7 +384,7 @@ The browser sends JSON such as `{"route":"compress-pdf"}` to `POST /conversion-t
 - Global: 500 requests per 15 minutes
 - Heavy routes (`/convert`, `/compress-pdf`, `/split-pdf`): 80 requests per 15 minutes
 
-**File Upload:** Multer disk storage, max 25MB per file.
+**File Upload:** Streaming multipart disk storage, max 25MB per file.
 
 ### Python API (`app.py`)
 
@@ -528,7 +528,7 @@ Emergency cleanup selects files older than 30 minutes.
 | `PORT`                  | `3000`                       | API server port                                  |
 | `GLOBAL_RATE_LIMIT_MAX` | `500`                        | Max requests per 15 min window                   |
 | `HEAVY_RATE_LIMIT_MAX`  | `80`                         | Max heavy conversion requests per 15 min         |
-| `QUEUE_CONCURRENCY`     | `2`                          | BullMQ worker concurrency                        |
+| `QUEUE_CONCURRENCY`     | `1`                          | Go Redis worker concurrency                        |
 
 
 ---

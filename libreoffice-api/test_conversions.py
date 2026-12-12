@@ -1,4 +1,4 @@
-"""Integration checks run from the Python container against Node and Redis."""
+"""Integration checks run from the Python container against Go and Redis."""
 import json
 import os
 import unittest
@@ -118,6 +118,29 @@ class ConversionTests(unittest.TestCase):
         cell = load_workbook(BytesIO(body)).active["A1"]
         self.assertEqual(cell.value, "=1+2")
         self.assertEqual(cell.data_type, "s")
+
+    def test_all_office_imports(self):
+        from pathlib import Path
+        for ext in ("doc", "docx", "xls", "xlsx", "ppt", "pptx", "html"):
+            with self.subTest(ext=ext):
+                name = "example." + ext
+                source = b"<html><body>GharTest</body></html>" if ext == "html" else (Path("/tmp/fixtures") / name).read_bytes()
+                body, headers = self.post("convert/" + ext + "-to-pdf", source, name, "application/octet-stream")
+                self.assertEqual(headers["X-Original-Name"], "example.pdf")
+                with fitz.open(stream=body, filetype="pdf") as doc:
+                    self.assertIn("GharTest", "".join(page.get_text() for page in doc))
+
+    def test_pdfa(self):
+        body, _ = self.post("convert/pdf-to-pdfa")
+        with fitz.open(stream=body, filetype="pdf") as pdf:
+            self.assertEqual(len(pdf), 3)
+            self.assertIn("pdfaid:part", pdf.get_xml_metadata())
+
+    def test_other_compression_levels(self):
+        for level in ("extreme", "less"):
+            body, _ = self.post("compress-pdf", level=level)
+            with fitz.open(stream=body, filetype="pdf") as pdf:
+                self.assertEqual(len(pdf), 3)
 
     def test_compression(self):
         body, headers = self.post("compress-pdf")

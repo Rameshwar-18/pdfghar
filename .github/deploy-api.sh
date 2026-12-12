@@ -14,7 +14,7 @@ exec 9>.pdfghar-deploy.lock
 flock -n 9 || { echo "Another deployment is in progress" >&2; exit 1; }
 
 # Keep disabled Supabase logging off even if the host .env contains dormant credentials.
-db_enabled=$(docker exec libreoffice-api node -e 'console.log(Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY))')
+db_enabled=$(docker exec libreoffice-api sh -c 'if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then echo true; else echo false; fi')
 if [[ "$db_enabled" != true ]]; then
   export SUPABASE_URL='' SUPABASE_SERVICE_ROLE_KEY=''
 fi
@@ -41,7 +41,12 @@ docker run --rm --add-host libreoffice-api:127.0.0.1 \
 # Back up exactly the files carried in the archive. Keep the existing project and volumes.
 mkdir "$previous"
 mapfile -d '' files < <(cd "$src" && find . -type f -print0)
-cp --parents -- "${files[@]}" "$previous/"
+existing=()
+new_files=()
+for f in "${files[@]}"; do
+  if [[ -f "$f" ]]; then existing+=("$f"); else new_files+=("$f"); fi
+done
+cp --parents -- "${existing[@]}" "$previous/"
 docker inspect --format '{{.Image}} {{.Config.Image}}' libreoffice-api python-api > "$previous/images"
 
 activate() {
@@ -66,7 +71,8 @@ rollback() {
     docker image tag "$id" "$tag"
   done < "$previous/images"
   if [[ "$installing" == true ]]; then
-    (cd "$previous" && cp --parents -- "${files[@]}" "$live/")
+    (cd "$previous" && cp --parents -- "${existing[@]}" "$live/")
+    for f in "${new_files[@]}"; do rm -f -- "$live/$f"; done
     activate
     echo "Previous API restored." >&2
   fi

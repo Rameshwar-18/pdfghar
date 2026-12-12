@@ -33,7 +33,7 @@ Free online PDF tools — merge, split, compress, convert, rotate, watermark, an
 - **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui
 - **PDF Processing (client):** pdf-lib, pdfjs-dist
 - **PDF Processing (server):** LibreOffice headless, Python (pdf2docx, pdfplumber, openpyxl)
-- **Backend API:** Node.js + Express (LibreOffice wrapper), Flask (Python PDF conversions)
+- **Backend API:** Go (LibreOffice and Ghostscript), Flask (Python PDF conversions)
 - **Database/Storage:** Supabase (job tracking, file storage)
 - **Deployment:** AWS Amplify (frontend), AWS Lightsail (API backend via Docker)
 
@@ -49,7 +49,7 @@ Free online PDF tools — merge, split, compress, convert, rotate, watermark, an
 │                           # fileExpirationService
 ├── public/                 # Logo, brand-logo, robots.txt, sitemap.xml
 ├── libreoffice-api/        # Self-hosted conversion API (Docker)
-│   ├── server.js           # Express API (LibreOffice + proxy to Python)
+│   ├── main.go             # Go API (LibreOffice + proxy to Python)
 │   ├── python-service/     # Flask API (pdf2docx, pdfplumber, pdf2image)
 │   ├── docker-compose.yml  # Redis, LibreOffice API, Python API, Nginx
 │   └── nginx.conf          # Reverse proxy config
@@ -100,9 +100,11 @@ Browser tools work without environment variables. API tools require only the two
 
 The dashboard uses Supabase Auth. Only publishable or legacy anonymous keys belong in the browser. Remove any old `VITE_ADMIN_PASSWORD` and `VITE_LIBREOFFICE_API_KEY` settings from Amplify and revoke the exposed values wherever used. Remove `API_KEY` on the API host. Deploy the updated server and immediately rebuild the frontend, then invalidate old cached assets. Old clients must refresh.
 
+The Go API starts a private headless LibreOffice desktop in advance. Office jobs share one serial worker, recycled after 20 documents or on failure. A separate command-line conversion retries failed imports. Redis holds only opaque queue IDs. Set `QUEUE_CONCURRENCY=1` on a single vCPU. The dashboard still uses the `nodeApi` JSON field for compatibility.
+
 Conversion inputs and outputs stay in temporary files. The API removes them when the response finishes or fails. Both services check every second for abandoned files at least 60 seconds old, including after a restart. Active transfers and conversions are protected. Conversion documents and filenames are excluded from Supabase and Redis. The browser keeps any copies the user downloads.
 
-The public tools request a single-use ticket for each upload. Tickets expire after two minutes and are bound to the operation, origin and IP. They work with one Node process. They prevent replay but do not authenticate anonymous visitors. Keep rate limits enabled. For local development add the exact local frontend origin to `ALLOWED_ORIGINS`. Only trusted server integrations need a fresh `SERVER_API_KEY` generated with `openssl rand -hex 32`. Leave it unset for browser-only use.
+The public tools request a single-use ticket for each upload. Tickets expire after two minutes and are bound to the operation, origin and IP. They work with one Go process. They prevent replay but do not authenticate anonymous visitors. Keep rate limits enabled. For local development add the exact local frontend origin to `ALLOWED_ORIGINS`. Only trusted server integrations need a fresh `SERVER_API_KEY` generated with `openssl rand -hex 32`. Leave it unset for browser-only use.
 
 1. Review and run [supabase/setup.sql](supabase/setup.sql) separately in your Supabase SQL editor. It replaces the previous anonymous policies for PDF Ghar. Deploying the website does not update database permissions.
 2. In the intended Supabase project, create or select the administrator under Authentication → Users. Set the trusted user's `app_metadata.role` to `admin` with a server-side Auth admin client. Use the account's verified user ID and keep unrelated metadata intact. See [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security).
