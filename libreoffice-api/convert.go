@@ -45,14 +45,21 @@ func (j *job) gs(ctx context.Context, out string, options ...string) error {
 	args := append([]string{"-sDEVICE=pdfwrite", "-dNOPAUSE", "-dBATCH", "-dSAFER"}, options...)
 	cmd := exec.CommandContext(c, "gs", append(args, "-sOutputFile="+out, j.input)...)
 	cmd.Env = append(workerEnv(), "TMPDIR="+j.dir)
-	return cmd.Run()
+	err := cmd.Run()
+	if c.Err() != nil {
+		return c.Err()
+	}
+	if _, failed := err.(*exec.ExitError); failed {
+		return bad("Could not process this PDF. Check that it is readable and unlocked.")
+	}
+	return err
 }
 func (j *job) convert(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
 	if j.route == "split-pdf" {
 		return j.split(ctx)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
 	suffix := ".pdf"
 	out := filepath.Join(j.dir, "document.pdf")
 	var err error
@@ -78,49 +85,29 @@ func (j *job) convert(ctx context.Context) error {
 	if size(out) == 0 {
 		return errors.New("empty result")
 	}
-	j.files = []part{{out, j.base + suffix}}
+	j.output, j.downloadName = out, j.base+suffix
 	return nil
 }
+
+// Split once in the PDF engine. Keep user filenames out of the worker.
 func (j *job) split(ctx context.Context) error {
-	pages := make([]string, len(j.ranges))
-	all := len(pages) > 1
-	for i, v := range j.ranges {
-		pages[i] = fmt.Sprintf("%d-%d", v.From, v.To)
-		all = all && v.From == i+1 && v.To == i+1
-	}
-	if j.merge {
-		out := filepath.Join(j.dir, "merged.pdf")
-		if err := j.gs(ctx, out, "-sPageList="+strings.Join(pages, ",")); err != nil {
-			return err
-		}
-		if size(out) == 0 {
-			return bad("Invalid page ranges")
-		}
-		j.files = []part{{out, j.base + "_split.pdf"}}
-		return nil
-	}
-	if all {
-		if err := j.gs(ctx, filepath.Join(j.dir, "part-%d.pdf"), fmt.Sprintf("-dLastPage=%d", len(pages))); err != nil {
-			return err
+	name := "_split.pdf"
+	out := "split.pdf"
+	if !j.merge {
+		if len(j.ranges) == 1 {
+			v := j.ranges[0]
+			name = fmt.Sprintf("_pages_%d-%d.pdf", v.From, v.To)
+		} else {
+			name, out = "_split.zip", "parts.zip"
 		}
 	}
-	count := map[string]int{}
-	for i, v := range j.ranges {
-		out := filepath.Join(j.dir, fmt.Sprintf("part-%d.pdf", i+1))
-		if !all {
-			if err := j.gs(ctx, out, fmt.Sprintf("-dFirstPage=%d", v.From), fmt.Sprintf("-dLastPage=%d", v.To)); err != nil {
-				return err
-			}
-		}
-		if size(out) == 0 {
-			return bad("Invalid page ranges")
-		}
-		name := j.base + "_pages_" + pages[i]
-		count[name]++
-		if count[name] > 1 {
-			name += fmt.Sprintf("_%d", count[name])
-		}
-		j.files = append(j.files, part{out, name + ".pdf"})
+	j.output = filepath.Join(j.dir, out)
+	j.downloadName = j.base + name
+	if err := j.proxy(ctx, j.output); err != nil {
+		return err
+	}
+	if size(j.output) == 0 {
+		return errors.New("empty split result")
 	}
 	return nil
 }
@@ -135,9 +122,28 @@ func (j *job) proxy(ctx context.Context, out string) error {
 	defer f.Close()
 	var b bytes.Buffer
 	m := multipart.NewWriter(&b)
-	m.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`form-data; name="file"; filename="document.pdf"`}, "Content-Type": {"application/pdf"}})
+	if j.route == "split-pdf" {
+		ranges, err := json.Marshal(j.ranges)
+		if err != nil {
+			return err
+		}
+		if err = m.WriteField("ranges", string(ranges)); err != nil {
+			return err
+		}
+		if j.merge {
+			if err = m.WriteField("mergeRanges", "true"); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = m.CreatePart(textproto.MIMEHeader{"Content-Disposition": {`form-data; name="file"; filename="document.pdf"`}, "Content-Type": {"application/pdf"}})
+	if err != nil {
+		return err
+	}
 	n := b.Len()
-	m.Close()
+	if err = m.Close(); err != nil {
+		return err
+	}
 	body := io.MultiReader(bytes.NewReader(b.Bytes()[:n]), f, bytes.NewReader(b.Bytes()[n:]))
 	req, err := http.NewRequestWithContext(ctx, "POST", python+"/"+j.route, body)
 	if err != nil {
@@ -147,7 +153,10 @@ func (j *job) proxy(ctx context.Context, out string) error {
 	req.Header.Set("Content-Type", m.FormDataContentType())
 	res, err := client.Do(req)
 	if err != nil {
-		return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return problem{502, "The PDF converter is unavailable. Please try again shortly."}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {

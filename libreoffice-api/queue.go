@@ -73,7 +73,8 @@ func worker() {
 	}
 }
 func (j *job) run(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	// Return before Nginx's 300-second upstream deadline, including queue time.
+	ctx, cancel := context.WithTimeout(ctx, 280*time.Second)
 	defer cancel()
 	if db != nil {
 		w := &work{make(chan struct{}), make(chan struct{})}
@@ -100,6 +101,9 @@ func (j *job) run(ctx context.Context) error {
 		case slots <- struct{}{}:
 		}
 		defer func() { <-slots }()
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	running.Add(1)
 	defer running.Add(-1)

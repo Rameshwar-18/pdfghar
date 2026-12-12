@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,13 +18,15 @@ import (
 	"time"
 )
 
-type pageRange struct{ From, To int }
-type part struct{ path, name string }
+type pageRange struct {
+	From int `json:"from"`
+	To   int `json:"to"`
+}
 type job struct {
 	id, input, dir, base, route, level string
 	ranges                             []pageRange
 	merge                              bool
-	files                              []part
+	output, downloadName               string
 }
 
 const maxFile = 25 << 20
@@ -46,7 +49,21 @@ type problem struct {
 func (p problem) Error() string { return p.msg }
 func bad(s string) error        { return problem{400, s} }
 
+// Apply the idle timeout to each read, not to a whole slow but active upload.
+type upload struct {
+	io.ReadCloser
+	control *http.ResponseController
+}
+
+func (u upload) Read(p []byte) (int, error) {
+	u.control.SetReadDeadline(time.Now().Add(time.Minute))
+	return u.ReadCloser.Read(p)
+}
+
 func (j *job) read(w http.ResponseWriter, r *http.Request) error {
+	controller := http.NewResponseController(w)
+	defer controller.SetReadDeadline(time.Time{})
+	r.Body = upload{r.Body, controller}
 	r.Body = http.MaxBytesReader(w, r.Body, 27<<20)
 	reader, err := r.MultipartReader()
 	if err != nil {
@@ -128,6 +145,18 @@ func (j *job) read(w http.ResponseWriter, r *http.Request) error {
 	ext := filepath.Ext(j.input)
 	if size(j.input) == 0 || ext != expected && !(expected == ".html" && ext == ".htm") {
 		return bad("Upload a non-empty file in the required format.")
+	}
+	if expected == ".pdf" {
+		f, err := os.Open(j.input)
+		if err != nil {
+			return err
+		}
+		var header [1024]byte
+		n, err := f.Read(header[:])
+		f.Close()
+		if err != nil || !bytes.Contains(header[:n], []byte("%PDF-")) {
+			return bad("Upload a valid PDF file.")
+		}
 	}
 	switch j.route {
 	case "compress-pdf":
@@ -211,10 +240,9 @@ func (d download) Write(b []byte) (int, error) {
 }
 func (j *job) send(w http.ResponseWriter) error {
 	h := w.Header()
-	name := j.files[0].name
+	name := j.downloadName
 	typ := "application/pdf"
-	if len(j.files) > 1 {
-		name = j.base + "_split.zip"
+	if filepath.Ext(name) == ".zip" {
 		typ = "application/zip"
 	} else if t := officeTypes[filepath.Ext(name)]; t != "" {
 		typ = t
@@ -223,8 +251,8 @@ func (j *job) send(w http.ResponseWriter) error {
 	h.Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", name))
 	h.Set("X-Original-Name", name)
 	stream := download{w}
-	if len(j.files) == 1 {
-		path := j.files[0].path
+	if typ != "application/zip" {
+		path := j.output
 		n := size(path)
 		h.Set("Content-Length", strconv.FormatInt(n, 10))
 		if j.route == "compress-pdf" {
@@ -235,14 +263,38 @@ func (j *job) send(w http.ResponseWriter) error {
 		}
 		return copyFile(stream, path)
 	}
-	z := zip.NewWriter(stream)
-	for _, f := range j.files {
-		entry, e := z.Create(f.name)
-		if e != nil {
-			return e
+	archive, err := zip.OpenReader(j.output)
+	if err != nil {
+		return err
+	}
+	defer archive.Close()
+	entries := make(map[string]*zip.File, len(archive.File))
+	for _, f := range archive.File {
+		entries[f.Name] = f
+	}
+	// Validate the complete archive before committing the first response byte.
+	// Copy compressed entries directly, including repeated user selections.
+	parts := make([]zip.File, 0, len(j.ranges))
+	counts := make(map[pageRange]int)
+	for _, v := range j.ranges {
+		id := fmt.Sprintf("%d-%d", v.From, v.To)
+		src := entries[id+".pdf"]
+		if src == nil || src.UncompressedSize64 == 0 {
+			return errors.New("missing split output")
 		}
-		if e = copyFile(entry, f.path); e != nil {
-			return e
+		counts[v]++
+		part := *src
+		part.Name = j.base + "_pages_" + id
+		if n := counts[v]; n > 1 {
+			part.Name += fmt.Sprintf("_%d", n)
+		}
+		part.Name += ".pdf"
+		parts = append(parts, part)
+	}
+	z := zip.NewWriter(stream)
+	for i := range parts {
+		if err := z.Copy(&parts[i]); err != nil {
+			return err
 		}
 	}
 	return z.Close()

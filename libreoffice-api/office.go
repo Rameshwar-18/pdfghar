@@ -17,17 +17,18 @@ import (
 // A single serialized, preheated desktop for the 1-vCPU machine.
 // Restart on failure, timeout or every 20 documents to bound resident memory.
 type desktop struct {
-	cmd     *exec.Cmd
-	profile string
-	in      io.WriteCloser
-	replies chan string
-	count   int
+	cmd         *exec.Cmd
+	id, profile string
+	in          io.WriteCloser
+	replies     chan string
+	count       int
 }
 
 var office = make(chan *desktop, 1)
 
 func startOffice() *desktop {
-	d := &desktop{profile: filepath.Join(root, "lo-profile-"+uuid()), replies: make(chan string, 2)}
+	id := uuid()
+	d := &desktop{id: id, profile: filepath.Join(root, "lo-profile-"+id), replies: make(chan string, 2)}
 	if os.Mkdir(d.profile, 0700) != nil {
 		return nil
 	}
@@ -46,7 +47,7 @@ func startOffice() *desktop {
 		d.stop()
 		return nil
 	}
-	active.Store(filepath.Base(d.profile)[11:], true)
+	active.Store(d.id, true)
 	go func() {
 		defer close(d.replies)
 		s := bufio.NewScanner(out)
@@ -70,7 +71,7 @@ func (d *desktop) stop() {
 		d.cmd.Wait()
 	}
 	os.RemoveAll(d.profile)
-	active.Delete(filepath.Base(d.profile)[11:])
+	active.Delete(d.id)
 }
 func warm() {
 	d := startOffice()

@@ -207,7 +207,7 @@ jobs:
           unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
 
           git archive "$GITHUB_SHA" -- .github/deploy-api.sh \
-            libreoffice-api/{Dockerfile,go.mod,go.sum,office.py,*.go,docker-compose.yml,nginx.conf} \
+            libreoffice-api/{Dockerfile,go.mod,go.sum,office.py,*.go,docker-compose.yml,nginx.conf,troubleshoot-connection.sh} \
             libreoffice-api/python-service/{Dockerfile,requirements.txt,app.py} |
             ssh -T "${host_options[@]}" -i "$keys/id" -p "$SSH_PORT" -l "$SSH_USER" \
               -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \

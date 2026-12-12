@@ -113,7 +113,7 @@ func issue(w http.ResponseWriter, r *http.Request, ip, origin string) {
 }
 func authorized(r *http.Request, ip, origin string) bool {
 	supplied := r.Header.Get("X-Api-Key")
-	if !(len(r.Header.Values("Origin")) != 0) && key != "" && subtle.ConstantTimeCompare([]byte(key), []byte(supplied)) == 1 {
+	if len(r.Header.Values("Origin")) == 0 && key != "" && subtle.ConstantTimeCompare([]byte(key), []byte(supplied)) == 1 {
 		return true
 	}
 	id := r.Header.Get("X-Conversion-Ticket")

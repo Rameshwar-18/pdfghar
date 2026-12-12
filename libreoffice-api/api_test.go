@@ -134,3 +134,70 @@ func TestTransfer(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminHealth(t *testing.T) {
+	sandbox(t)
+	oldPython := python
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/auth/v1/user":
+			if r.Header.Get("apikey") != "test-private" {
+				t.Error("missing API credential")
+			}
+			role := "member"
+			if r.Header.Get("Authorization") == "Bearer admin-session" {
+				role = "admin"
+			}
+			reply(w, 200, object{"app_metadata": object{"role": role}})
+		case "/health":
+			if r.Header.Get("apikey") != "" || r.Header.Get("Authorization") != "" {
+				t.Error("credentials forwarded to converter")
+			}
+			reply(w, 200, object{"status": "ok"})
+		default:
+			t.Error("unexpected request", r.URL.Path)
+		}
+	}))
+	defer backend.Close()
+	python = backend.URL
+	defer func() { python = oldPython }()
+	t.Setenv("SUPABASE_URL", backend.URL)
+	t.Setenv("SUPABASE_SERVICE_ROLE_KEY", "test-private")
+	for auth, want := range map[string]int{"": 401, "Bearer visitor": 403, "Bearer admin-session": 200} {
+		req := httptest.NewRequest("GET", "/admin/health", nil)
+		req.Header.Set("Authorization", auth)
+		w := httptest.NewRecorder()
+		serve(w, req)
+		if w.Code != want {
+			t.Fatalf("status %d, want %d", w.Code, want)
+		}
+		if want == 200 {
+			var data object
+			if json.Unmarshal(w.Body.Bytes(), &data) != nil || data["status"] != "ok" || data["nodeApi"] == nil || data["storage"] == nil {
+				t.Error("dashboard response changed")
+			}
+		}
+	}
+}
+
+func TestPythonUnavailable(t *testing.T) {
+	sandbox(t)
+	prev := python
+	backend := httptest.NewServer(http.NotFoundHandler())
+	python = backend.URL
+	backend.Close()
+	defer func() { python = prev }()
+	var buf bytes.Buffer
+	m := multipart.NewWriter(&buf)
+	p, _ := m.CreateFormFile("file", "input.pdf")
+	p.Write([]byte("%PDF-sample"))
+	m.Close()
+	r := httptest.NewRequest("POST", "/convert/pdf-to-docx", &buf)
+	r.Header.Set("Content-Type", m.FormDataContentType())
+	r.Header.Set("X-Api-Key", key)
+	w := httptest.NewRecorder()
+	serve(w, r)
+	if w.Code != 502 || strings.Contains(w.Body.String(), python) {
+		t.Fatal(w.Code, w.Body.String())
+	}
+}
