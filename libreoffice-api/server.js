@@ -39,6 +39,7 @@ if (!API_KEY) {
 
 // The same worker functions serve both BullMQ and standalone installations.
 let conversionQueue = null;
+let queueConnection = null;
 let conversionQueueEvents = null;
 let conversionWorker = null;
 let activeJobs = 0;
@@ -52,6 +53,12 @@ async function processJob(data) {
     if (data.kind === 'compress') return await runCompressJob(data);
     if (data.kind === 'split') return await runSplitJob(data);
     throw new Error(`Unknown job kind: ${data.kind}`);
+  } catch (error) {
+    // Preserve expected document errors when crossing the Redis job boundary.
+    if ([400, 413, 422].includes(error.status)) {
+      return { error: error.message, status: error.status };
+    }
+    throw error;
   } finally {
     activeJobs--;
     waitingJobs.shift()?.();
@@ -60,8 +67,16 @@ async function processJob(data) {
 
 async function submitJob(data) {
   if (conversionQueue) {
-    const job = await conversionQueue.add(data.kind, data, { removeOnComplete: true, removeOnFail: true });
-    return job.waitUntilFinished(conversionQueueEvents, 10 * 60 * 1000);
+    if (queueConnection.status !== 'ready') throw new Error('Conversion queue unavailable');
+    // A fast job can finish before waitUntilFinished subscribes.
+    const retention = { age: 60, count: 100 };
+    const job = await conversionQueue.add(data.kind, data, { removeOnComplete: retention, removeOnFail: retention });
+    try {
+      return await job.waitUntilFinished(conversionQueueEvents, 10 * 60 * 1000);
+    } finally {
+      // Retention is a fallback if the server exits before acknowledging the result.
+      job.remove().catch(error => console.warn('[queue] cleanup:', error.message));
+    }
   }
 
   // Without Redis, limit external processes too. Reserve the slot for the
@@ -93,6 +108,7 @@ function initQueueIfConfigured() {
   if (!redis) return;
 
   const connection = redis;
+  queueConnection = redis;
   conversionQueue = new Queue('pdf-ghar-conversions', { connection });
   conversionQueueEvents = new QueueEvents('pdf-ghar-conversions', { connection });
 
@@ -103,6 +119,9 @@ function initQueueIfConfigured() {
     { connection, concurrency: QUEUE_CONCURRENCY }
   );
 
+  for (const component of [redis, conversionQueue, conversionQueueEvents, conversionWorker]) {
+    component.on('error', error => console.error('[queue]', error.message));
+  }
   conversionWorker.on('failed', (job, err) => {
     console.error(`[queue] job failed ${job?.id}:`, err?.message || err);
   });
@@ -114,7 +133,8 @@ let supabase = null;
 if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   try {
     supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
-      auth: { persistSession: false }
+      auth: { persistSession: false },
+      global: { fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }) }
     });
     console.log('Supabase client initialized for job logging');
   } catch (e) {
@@ -136,7 +156,7 @@ const parsedAllowedOrigins = ALLOWED_ORIGINS === '*'
 app.use(cors({
   origin: parsedAllowedOrigins,
   methods: ['GET', 'POST', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'x-api-key'],
+  allowedHeaders: ['Content-Type', 'x-api-key', 'Authorization'],
   exposedHeaders: ['X-Original-Name', 'X-Original-Size', 'X-Compressed-Size', 'X-Savings-Percent', 'Content-Disposition'],
 }));
 
@@ -183,18 +203,22 @@ initQueueIfConfigured();
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
     const jobDir = path.join(uploadDir, uuidv4());
+    req.uploadDirectory = jobDir;
     fs.mkdir(jobDir, { recursive: true }, error => cb(error, jobDir));
   },
   filename: (req, file, cb) => {
-    // Sanitize filename
-    const safeName = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+    // Bound the basename so output suffixes fit the filesystem and headers.
+    const parsed = path.parse(file.originalname);
+    const base = parsed.name.replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 150).trim() || 'document';
+    const safeName = base + parsed.ext.replace(/[^a-zA-Z0-9.]/g, '_').slice(0, 12);
     cb(null, safeName);
   }
 });
 
 const upload = multer({
   storage,
-  limits: { fileSize: MAX_FILE_SIZE },
+  // Busboy marks files truncated at equality, so allow the exact 25 MiB boundary.
+  limits: { fileSize: MAX_FILE_SIZE + 1, files: 1, fields: 3, parts: 5 },
   fileFilter: (req, file, cb) => {
     const allowedMimeTypes = [
       'application/pdf',
@@ -210,7 +234,7 @@ const upload = multer({
     if (allowedMimeTypes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error(`File type not allowed: ${file.mimetype}`));
+      cb(new multer.MulterError('LIMIT_UNEXPECTED_FILE', file.fieldname));
     }
   }
 });
@@ -241,12 +265,11 @@ async function getDirectoryStats(dirPath) {
 }
 
 // Supabase logging helpers (use existing public.file_processing_jobs table)
-async function logJobStart(conversionType, req, jobId, inputPathAbs) {
+async function logJobStart(conversionType, req, jobId) {
   if (!supabase) return null;
   try {
     const inputFiles = [{
       name: req.file?.originalname || null,
-      path: inputPathAbs,
       size: req.file.size,
       mimeType: req.file?.mimetype || null,
     }];
@@ -285,7 +308,7 @@ async function logJobComplete(dbJobId, status, jobId, outputFiles, errorMessage)
     };
 
     if (Array.isArray(outputFiles)) {
-      patch.output_files = outputFiles;
+      patch.output_files = outputFiles.map(({ name, size, mimeType }) => ({ name, size, mimeType }));
     }
     if (errorMessage) {
       patch.error_message = errorMessage;
@@ -315,6 +338,18 @@ app.get('/health', (req, res) => {
 // Admin health - aggregate health for Lightsail services
 // This is used by the frontend admin dashboard
 app.get('/admin/health', async (req, res) => {
+  // The frontend's API key is shared by all visitors. Verify the admin session separately.
+  const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
+  if (!token) return res.status(401).json({ error: 'Admin sign-in required' });
+  if (!supabase) return res.status(503).json({ error: 'Server-side Supabase is not configured' });
+  try {
+    const { data, error } = await supabase.auth.getUser(token);
+    if (error || data.user?.app_metadata?.role !== 'admin') {
+      return res.status(403).json({ error: 'Administrator access required' });
+    }
+  } catch {
+    return res.status(503).json({ error: 'Could not verify administrator access' });
+  }
   const startedAt = Date.now();
 
   const nodeApi = {
@@ -406,7 +441,7 @@ app.get('/admin/health', async (req, res) => {
   const totalBytes = uploadStats.bytes + outputStats.bytes;
 
   res.json({
-    status: 'ok',
+    status: pythonApi.status === 'ok' && (!queueConnection || queueConnection.status === 'ready') ? 'ok' : 'degraded',
     checkedAt: new Date().toISOString(),
     overallResponseTimeMs: Date.now() - startedAt,
     nodeApi,
@@ -538,12 +573,13 @@ async function proxyToPythonService(filePath, conversionType, jobId) {
       console.log(`[${jobId}] Python service response status: ${res.statusCode}`);
       
       if (res.statusCode >= 400) {
+        res.on('error', reject);
         let errorBody = '';
         res.on('data', chunk => errorBody += chunk);
         res.on('end', () => {
           try {
             const error = JSON.parse(errorBody);
-            reject(new Error(error.error || `Python service error: ${res.statusCode}`));
+            reject(Object.assign(new Error(error.error || 'PDF conversion failed'), { status: res.statusCode }));
           } catch {
             reject(new Error(`Python service error: ${res.statusCode} - ${errorBody}`));
           }
@@ -632,12 +668,15 @@ async function runCompressJob(data) {
     });
   });
 
-  const [{ size: originalSize }, { size: compressedSize }] = await Promise.all([
+  const [{ size: originalSize }, { size: generatedSize }] = await Promise.all([
     fs.promises.stat(inputPathAbs), fs.promises.stat(outputPath),
   ]);
-  const savings = Math.max(0, Math.round((1 - compressedSize / originalSize) * 100));
+  if (!generatedSize) throw new Error('Compression produced an empty file');
+  const compressedSize = Math.min(originalSize, generatedSize);
+  const savings = Math.round((1 - compressedSize / originalSize) * 100);
   return {
-    outputPath, downloadName: outputFileName, contentType: 'application/pdf',
+    outputPath: generatedSize < originalSize ? outputPath : inputPathAbs,
+    downloadName: outputFileName, contentType: 'application/pdf',
     originalSize, compressedSize, savings,
     outputMeta: [{ name: outputFileName, path: outputPath, size: compressedSize }],
   };
@@ -670,10 +709,14 @@ async function runSplitJob(data) {
     if (allPages) {
       await split([`-dLastPage=${ranges.length}`], 'part-%d.pdf');
     }
+    const names = new Map();
     for (const [index, { from, to }] of ranges.entries()) {
       const file = `part-${index + 1}.pdf`;
       if (!allPages) await split([`-dFirstPage=${from}`, `-dLastPage=${to}`], file);
-      files.push({ file, name: `${originalName}_pages_${from}-${to}.pdf` });
+      const base = `${originalName}_pages_${from}-${to}`;
+      const count = (names.get(base) || 0) + 1;
+      names.set(base, count);
+      files.push({ file, name: count === 1 ? base + '.pdf' : `${base}_${count}.pdf` });
     }
   }
 
@@ -697,14 +740,27 @@ async function sendJob(req, res, options) {
   const jobId = path.basename(inputDir);
   const jobOutputDir = path.join(outputDir, jobId);
   const userProfile = `/tmp/lo-profile-${jobId}`;
-  const originalName = path.parse(req.file.originalname).name;
-  const dbJobId = await logJobStart(options.conversionType, req, jobId, inputPathAbs);
+  const originalName = path.parse(req.file.filename).name;
+  const expectsPdf = options.kind !== 'convert' || options.conversion.fromPdf || options.conversion.pdfa;
+  if (!req.file.size || (expectsPdf && !/\.pdf$/i.test(req.file.filename))) {
+    cleanup(inputDir);
+    return res.status(400).json({ error: 'Upload a non-empty file in the required format.' });
+  }
+
+  // Keep optional database requests off the conversion and download path.
+  const dbJobId = logJobStart(options.conversionType, req, jobId);
+  const logResult = (status, files, message) =>
+    dbJobId.then(id => logJobComplete(id, status, jobId, files, message));
 
   try {
     const result = await submitJob({
       ...options, jobId, jobOutputDir, userProfile, inputPathAbs, originalName,
     });
     if (res.destroyed) throw new Error('Client disconnected');
+    if (result.error) {
+      logResult('failed', null, result.error);
+      return res.status(result.status).json({ error: result.error });
+    }
 
     res.setHeader('Content-Type', result.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${result.downloadName}"`);
@@ -727,12 +783,15 @@ async function sendJob(req, res, options) {
     } else {
       await pipeline(fs.createReadStream(result.outputPath), res);
     }
-    logJobComplete(dbJobId, 'completed', jobId, result.outputMeta, null);
+    logResult('completed', result.outputMeta, null);
   } catch (error) {
     console.error(`[${jobId}] ${options.conversionType} failed:`, error.message);
-    logJobComplete(dbJobId, 'failed', jobId, null, error.message);
+    logResult('failed', null, 'Conversion failed');
     if (!res.headersSent && !res.destroyed) {
-      res.status(500).json({ error: error.message || 'Conversion failed' });
+      if (error.message === 'Conversion queue unavailable') {
+        return res.status(503).json({ error: 'Conversion queue unavailable. Please try again shortly.' });
+      }
+      res.status(500).json({ error: 'Conversion failed. Check your document and try again.' });
     }
   } finally {
     cleanup(inputDir, jobOutputDir, userProfile);
@@ -741,6 +800,10 @@ async function sendJob(req, res, options) {
 
 app.post('/compress-pdf', upload.single('file'), (req, res) => {
   const level = req.body?.level || req.query.level || 'recommended';
+  if (!['extreme', 'recommended', 'less'].includes(level)) {
+    if (req.file) cleanup(path.dirname(req.file.path));
+    return res.status(400).json({ error: 'Invalid compression level' });
+  }
   return sendJob(req, res, { kind: 'compress', conversionType: 'compress-pdf', level });
 });
 
@@ -752,8 +815,8 @@ app.post('/split-pdf', upload.single('file'), (req, res) => {
   } catch {
     ranges = null;
   }
-  if (!Array.isArray(ranges) || !ranges.length || !ranges.every(r =>
-    Number.isSafeInteger(r?.from) && Number.isSafeInteger(r?.to) && r.from >= 1 && r.to >= r.from
+  if (!Array.isArray(ranges) || !ranges.length || ranges.length > 5000 || !ranges.every(r =>
+    Number.isSafeInteger(r?.from) && Number.isSafeInteger(r?.to) && r.from >= 1 && r.to >= r.from && r.to <= 2147483647
   )) {
     cleanup(path.dirname(req.file.path));
     return res.status(400).json({ error: 'Expected valid page ranges' });
@@ -804,13 +867,15 @@ setInterval(() => {
 
 // Error handling
 app.use((err, req, res, next) => {
+  if (req.uploadDirectory) cleanup(req.uploadDirectory);
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({ error: 'File too large. Maximum size is 25MB.' });
     }
+    return res.status(400).json({ error: 'Unsupported file type or invalid upload fields.' });
   }
   console.error('Unhandled error:', err);
-  res.status(500).json({ error: err.message || 'Internal server error' });
+  res.status(500).json({ error: 'Internal server error' });
 });
 
 app.listen(PORT, '0.0.0.0', () => {

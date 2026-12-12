@@ -1,3 +1,4 @@
+import { downloadFile, renderPdfPages } from './conversionUtils';
 import { PDFDocument, rgb, StandardFonts, degrees } from 'pdf-lib';
 
 export type PdfOperation = 'merge' | 'split' | 'rotate' | 'compress' | 'watermark' | 'unlock';
@@ -16,39 +17,28 @@ export interface WatermarkConfig {
 }
 
 export interface PdfOperationOptions {
+  password?: string;
   rotationDegrees?: number;
   watermarkText?: string;
   watermarkOpacity?: number;
   watermarkConfig?: WatermarkConfig;
 }
 
-async function readFileAsArrayBuffer(file: File): Promise<ArrayBuffer> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as ArrayBuffer);
-    reader.onerror = reject;
-    reader.readAsArrayBuffer(file);
-  });
+async function loadDocument(file: File) {
+  const doc = await PDFDocument.load(await file.arrayBuffer(), { ignoreEncryption: true });
+  if (doc.isEncrypted) throw new Error('This PDF is encrypted. Open it with the Unlock PDF tool first.');
+  return doc;
 }
 
 function downloadPdfBytes(pdfBytes: Uint8Array, filename: string) {
-  const blob = new Blob([pdfBytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  downloadFile(new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }), filename);
 }
 
 export async function mergePDFs(files: File[]): Promise<void> {
   if (files.length < 2) throw new Error('Please select at least 2 PDF files to merge');
   const merged = await PDFDocument.create();
   for (const file of files) {
-    const bytes = await readFileAsArrayBuffer(file);
-    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const doc = await loadDocument(file);
     const pages = await merged.copyPages(doc, doc.getPageIndices());
     pages.forEach(page => merged.addPage(page));
   }
@@ -57,8 +47,7 @@ export async function mergePDFs(files: File[]): Promise<void> {
 }
 
 export async function splitPDF(file: File): Promise<void> {
-  const bytes = await readFileAsArrayBuffer(file);
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const doc = await loadDocument(file);
   const pageCount = doc.getPageCount();
   if (pageCount < 2) throw new Error('PDF has only one page, nothing to split');
 
@@ -72,11 +61,10 @@ export async function splitPDF(file: File): Promise<void> {
 }
 
 export async function rotatePDF(file: File, rotationDegrees = 90): Promise<void> {
-  const bytes = await readFileAsArrayBuffer(file);
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const doc = await loadDocument(file);
   const pages = doc.getPages();
   pages.forEach(page => {
-    page.setRotation(degrees(page.getRotation().angle + rotationDegrees));
+    page.setRotation(degrees((page.getRotation().angle + rotationDegrees + 360) % 360));
   });
   const pdfBytes = await doc.save();
   const name = file.name.replace(/\.pdf$/i, '') + '_rotated.pdf';
@@ -84,8 +72,7 @@ export async function rotatePDF(file: File, rotationDegrees = 90): Promise<void>
 }
 
 export async function compressPDF(file: File): Promise<void> {
-  const bytes = await readFileAsArrayBuffer(file);
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const doc = await loadDocument(file);
 
   // Re-save with object stream compression enabled (pdf-lib default)
   // For images: iterate embedded images and reduce quality where possible
@@ -136,8 +123,7 @@ function getPositionCoords(
 }
 
 export async function watermarkPDF(file: File, textOrConfig?: string | WatermarkConfig, opacity = 0.15): Promise<void> {
-  const bytes = await readFileAsArrayBuffer(file);
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+  const doc = await loadDocument(file);
 
   const config: WatermarkConfig = typeof textOrConfig === 'object' ? textOrConfig : {
     text: typeof textOrConfig === 'string' ? textOrConfig : 'PDF Ghar',
@@ -183,15 +169,15 @@ export async function watermarkPDF(file: File, textOrConfig?: string | Watermark
   downloadPdfBytes(pdfBytes, name);
 }
 
-export async function unlockPDF(file: File): Promise<void> {
-  const bytes = await readFileAsArrayBuffer(file);
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-  const newDoc = await PDFDocument.create();
-  const pages = await newDoc.copyPages(doc, doc.getPageIndices());
-  pages.forEach(page => newDoc.addPage(page));
-  const pdfBytes = await newDoc.save();
-  const name = file.name.replace(/\.pdf$/i, '') + '_unlocked.pdf';
-  downloadPdfBytes(pdfBytes, name);
+export async function unlockPDF(file: File, password = ''): Promise<void> {
+  // pdf-lib's ignoreEncryption flag alone cannot decrypt the copied page streams.
+  // PDF.js verifies the provided password locally before rendering a flattened copy.
+  const output = await PDFDocument.create();
+  await renderPdfPages(file, password, async (image, width, height) => {
+    const picture = await output.embedJpg(await image.arrayBuffer());
+    output.addPage([width, height]).drawImage(picture, { x: 0, y: 0, width, height });
+  });
+  downloadPdfBytes(await output.save(), file.name.replace(/\.pdf$/i, '') + '_unlocked.pdf');
 }
 
 export async function executePdfOperation(
@@ -211,7 +197,7 @@ export async function executePdfOperation(
     case 'watermark':
       return watermarkPDF(files[0], options?.watermarkConfig ?? options?.watermarkText ?? 'PDF Ghar', options?.watermarkOpacity ?? 0.15);
     case 'unlock':
-      return unlockPDF(files[0]);
+      return unlockPDF(files[0], options?.password);
     default:
       throw new Error(`Unknown PDF operation: ${operation}`);
   }

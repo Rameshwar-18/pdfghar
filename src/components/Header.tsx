@@ -127,6 +127,7 @@ export const Header = () => {
     if (!message || isSubmittingIssue) return;
 
     try {
+      if (!supabase) throw new Error("Issue reporting is unavailable.");
       setIsSubmittingIssue(true);
       let imagePath: string | null = null;
 
@@ -138,7 +139,11 @@ export const Header = () => {
           return;
         }
 
-        const extension = issueImage.name.split('.').pop() || 'png';
+        const extension = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[issueImage.type];
+        if (!extension) {
+          alert("Choose a PNG, JPG or WebP screenshot.");
+          return;
+        }
         const fileName = `${Date.now()}-${crypto.randomUUID()}.${extension}`;
         const uploadPath = `reports/${fileName}`;
 
@@ -170,8 +175,9 @@ export const Header = () => {
       setIsReportIssueOpen(false);
       setShowIssueThanks(true);
       window.setTimeout(() => setShowIssueThanks(false), 2500);
-    } catch (error: any) {
-      console.error('Failed to submit issue:', error?.message || error);
+    } catch (error) {
+      console.error('Failed to submit issue:', error);
+      alert("Could not send your report. Please try again later.");
     } finally {
       setIsSubmittingIssue(false);
     }
@@ -402,7 +408,8 @@ export const Header = () => {
             <p className="text-sm text-muted-foreground mb-4">Tell us what went wrong.</p>
 
             <textarea
-              value={issueMessage}
+              maxLength={10000}
+                  value={issueMessage}
               onChange={(e) => setIssueMessage(e.target.value)}
               placeholder="Describe the issue..."
               className="w-full min-h-[110px] p-3 border rounded-md bg-background text-foreground"
@@ -415,7 +422,7 @@ export const Header = () => {
             />
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               onChange={(e) => setIssueImage(e.target.files?.[0] || null)}
               className="w-full mt-3 text-sm"
             />

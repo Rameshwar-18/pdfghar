@@ -13,7 +13,7 @@ const stats = [
 ];
 
 const values = [
-  { icon: Shield, color: "#4caf50", title: "Privacy by Design", desc: "Your files are never stored on our servers. Everything is processed and automatically deleted your documents stay yours." },
+  { icon: Shield, color: "#4caf50", title: "Privacy by Design", desc: "Local tools keep files on your device. Server tools temporarily store files during conversion." },
   { icon: Zap, color: "#2196f3", title: "Blazing Fast", desc: "Powered by modern web technologies and optimized algorithms to process your files in seconds, not minutes." },
   { icon: Users, color: "#7c4dff", title: "Built for Everyone", desc: "Whether you're a student, professional, or business owner our tools are designed to be intuitive and accessible." },
   { icon: Globe, color: "#00bcd4", title: "Works Anywhere", desc: "No downloads, no installations. Use PDF Ghar on any device with a browser desktop, tablet, or mobile." },

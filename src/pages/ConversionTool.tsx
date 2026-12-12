@@ -5,7 +5,7 @@ import { Download, Upload, File as FileIcon, X } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { convertJPGToPDF, convertPDFToJPG, downloadFile, downloadMultipleFiles } from "@/lib/conversionUtils";
-import { databaseService } from "@/lib/databaseService";
+import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
 import { convertWithLibreOffice, type ConversionType } from "@/lib/libreofficeApi";
 import { executePdfOperation, type PdfOperation } from "@/lib/pdfOperations";
 
@@ -20,6 +20,7 @@ interface ConversionToolProps {
 
 const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOperation, actionLabel }: ConversionToolProps) => {
   const [files, setFiles] = useState<File[]>([]);
+  const [password, setPassword] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
 
@@ -44,28 +45,26 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
     return { 'application/pdf': ['.pdf'] };
   };
 
-  const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
   const isMultiple = inputFormat.includes('jpg') || inputFormat.includes('jpeg') || pdfOperation === 'merge';
 
+  const maxFiles = pdfOperation === 'merge' ? 50 : isMultiple ? 10 : 1;
   const onDrop = useCallback((acceptedFiles: File[]) => {
-    const oversized = acceptedFiles.filter(f => f.size > MAX_FILE_SIZE);
-    if (oversized.length > 0) {
-      toast({ title: "File too large", description: `Maximum file size is 25 MB. "${oversized[0].name}" is ${(oversized[0].size / 1024 / 1024).toFixed(1)} MB.`, variant: "destructive" });
-      acceptedFiles = acceptedFiles.filter(f => f.size <= MAX_FILE_SIZE);
-      if (acceptedFiles.length === 0) return;
+    if (!acceptedFiles.length) return;
+    if (isMultiple && files.length + acceptedFiles.length > maxFiles) {
+      toast({ title: "Too many files", description: `Select up to ${maxFiles} files.`, variant: "destructive" });
+      return;
     }
-    if (pdfOperation === 'merge') {
-      setFiles(prev => [...prev, ...acceptedFiles]);
-    } else {
-      setFiles(acceptedFiles);
-    }
-  }, [pdfOperation, toast]);
+    setPassword("");
+    setFiles(prev => isMultiple ? [...prev, ...acceptedFiles] : acceptedFiles);
+  }, [files.length, isMultiple, maxFiles, toast]);
 
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
     onDrop,
     accept: getFileTypesMap(),
     multiple: isMultiple,
-    maxFiles: pdfOperation === 'merge' ? 50 : isMultiple ? 10 : 1,
+    maxFiles,
+    disabled: isProcessing,
+    onDropRejected: onFilesRejected,
     maxSize: MAX_FILE_SIZE,
     noClick: true,
     noKeyboard: true,
@@ -113,14 +112,6 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
     return `Converted to ${outputFormat}`;
   };
 
-  const getJobType = (): string => {
-    const conversionType = getConversionType();
-    if (conversionType) return conversionType.replace(/-/g, '_');
-    if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) return 'jpg_to_pdf';
-    if (inputFormat.includes('pdf') && outputFormat === 'JPG') return 'pdf_to_jpg';
-    return 'unknown';
-  };
-
   const getOutputDisplayName = (): string => {
     switch (outputFormat) {
       case "DOCX":
@@ -154,50 +145,32 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       return;
     }
     setIsProcessing(true);
-    let jobId: string | undefined;
     try {
       if (pdfOperation) {
-        await executePdfOperation(pdfOperation, files);
+        await executePdfOperation(pdfOperation, files, { password });
+        setPassword("");
         toast({ title: "Success!", description: `${title} completed successfully!` });
         setFiles([]);
       } else {
         const conversionType = getConversionType();
         if (conversionType) {
-          jobId = await databaseService.createJob(getJobType(), [{ name: files[0].name, path: '', size: files[0].size, mimeType: files[0].type }]);
-          const filePath = await databaseService.uploadFile(files[0], jobId);
-          await databaseService.recordFileUpload(files[0].name, filePath, files[0].size, files[0].type);
           const { blob, fileName } = await convertWithLibreOffice(files[0], conversionType);
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', [{ name: fileName, path: `libreoffice_${conversionType}`, size: blob.size }]);
           downloadFile(blob, fileName);
           toast({ title: "Success!", description: getSuccessMessage() });
         } else if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) {
-          jobId = await databaseService.createJob('jpg_to_pdf', files.map(file => ({ name: file.name, path: '', size: file.size, mimeType: file.type })));
-          for (const file of files) {
-            const filePath = await databaseService.uploadFile(file, jobId);
-            await databaseService.recordFileUpload(file.name, filePath, file.size, file.type);
-          }
           const pdfBlob = await convertJPGToPDF(files);
           downloadFile(pdfBlob, 'converted.pdf');
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', [{ name: 'converted.pdf', path: 'jpg_to_pdf_output', size: pdfBlob.size }]);
           toast({ title: "Success!", description: `Converted ${files.length} image(s) to PDF` });
         } else if (inputFormat.includes('pdf') && outputFormat === 'JPG') {
-          jobId = await databaseService.createJob('pdf_to_jpg', [{ name: files[0].name, path: '', size: files[0].size, mimeType: files[0].type }]);
-          const filePath = await databaseService.uploadFile(files[0], jobId);
-          await databaseService.recordFileUpload(files[0].name, filePath, files[0].size, files[0].type);
           const imageBlobs = await convertPDFToJPG(files[0]);
           await downloadMultipleFiles(imageBlobs, 'converted');
-          await databaseService.updateJobWithProcessingTime(jobId, 'completed', imageBlobs.map((blob, index) => ({ name: `converted_${index + 1}.jpg`, path: `pdf_to_jpg_output_${index + 1}`, size: blob.size })));
           toast({ title: "Success!", description: `Converted ${imageBlobs.length} page(s) to JPG` });
         } else {
           toast({ title: "Not available", description: `${title} is not supported yet.`, variant: "destructive" });
         }
       }
-    } catch (error: any) {
-      console.error('Conversion error:', error);
-      if (typeof jobId !== 'undefined') {
-        try { await databaseService.updateJobWithProcessingTime(jobId, 'failed', null, error?.message || 'Conversion failed'); } catch {}
-      }
-      toast({ title: "Operation failed", description: error?.message || "An error occurred. Please try again.", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Operation failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
@@ -245,7 +218,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center min-w-[280px] sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/25 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/25 active:scale-[0.98]"
                 >
                   Select {getFileTypeLabel()} files
                 </button>
@@ -280,7 +253,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                     </span>
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); setFiles(prev => prev.filter((_, i) => i !== index)); }}
+                      onClick={(e) => { e.stopPropagation(); setPassword(""); setFiles(prev => prev.filter((_, i) => i !== index)); }}
                       className="w-7 h-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-smooth shrink-0"
                     >
                       <X className="h-4 w-4" />
@@ -295,15 +268,27 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 onClick={open}
                 className="text-primary text-sm font-medium hover:underline mb-5 block"
               >
-                + Add more files
+                {isMultiple ? "+ Add more files" : "Replace file"}
               </button>
+
+              {pdfOperation === "unlock" && (
+                <div className="text-left mb-5">
+                  <label htmlFor="pdf-password" className="text-sm font-medium">PDF password (if required)</label>
+                  <input id="pdf-password" type="password" autoComplete="off" value={password}
+                    onChange={event => setPassword(event.target.value)}
+                    className="w-full mt-1 p-2 border rounded-md bg-background" />
+                  <p className="text-xs mt-2 text-muted-foreground">
+                    This creates an image-only copy on your device. Text selection, links, forms and signatures will be lost.
+                  </p>
+                </div>
+              )}
 
               {/* Convert button */}
               {canConvert ? (
                 <button
                   onClick={handleConversion}
-                  disabled={isProcessing}
-                  className="w-full flex items-center justify-center gap-2 min-w-[280px] sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
+                  disabled={isProcessing || (pdfOperation === 'merge' && files.length < 2)}
+                  className="w-full flex items-center justify-center gap-2 px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
                 >
                 {isProcessing ? (
                   "Processing..."

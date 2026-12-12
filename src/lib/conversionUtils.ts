@@ -1,8 +1,5 @@
 import { PDFDocument } from 'pdf-lib';
-import * as pdfjsLib from 'pdfjs-dist';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
 // JPG to PDF conversion
 export async function convertJPGToPDF(files: File[]): Promise<Blob> {
@@ -10,7 +7,7 @@ export async function convertJPGToPDF(files: File[]): Promise<Blob> {
 
   for (const file of files) {
     const imageBytes = await file.arrayBuffer();
-    const image = file.type === 'image/jpeg' 
+    const image = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name)
       ? await pdfDoc.embedJpg(imageBytes)
       : await pdfDoc.embedPng(imageBytes);
 
@@ -29,39 +26,51 @@ export async function convertJPGToPDF(files: File[]): Promise<Blob> {
 
 // PDF to JPG conversion
 export async function convertPDFToJPG(file: File): Promise<Blob[]> {
-  const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   const images: Blob[] = [];
-
-  for (let i = 1; i <= pdf.numPages; i++) {
-    const page = await pdf.getPage(i);
-    const viewport = page.getViewport({ scale: 2.0 });
-    
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d');
-    
-    if (!context) {
-      throw new Error('Could not get canvas context');
-    }
-    
-    canvas.height = viewport.height;
-    canvas.width = viewport.width;
-
-    const renderContext = {
-      canvasContext: context,
-      viewport: viewport,
-    };
-    
-    await page.render(renderContext as any).promise;
-
-    const blob = await new Promise<Blob>((resolve) => {
-      canvas.toBlob((blob) => resolve(blob!), 'image/jpeg', 0.95);
-    });
-    
-    images.push(blob);
-  }
-
+  await renderPdfPages(file, '', async blob => { images.push(blob); });
   return images;
+}
+
+// Render one page at a time so callers can release each bitmap before the next.
+export async function renderPdfPages(
+  file: File,
+  password: string,
+  onPage: (image: Blob, width: number, height: number) => Promise<void>,
+) {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdfjs = await import('pdfjs-dist');
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+  const task = pdfjs.getDocument({ data: arrayBuffer, password });
+  const canvas = document.createElement('canvas');
+  try {
+    const pdf = await task.promise;
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const page = await pdf.getPage(i);
+      try {
+        const pageSize = page.getViewport({ scale: 1 });
+        const scale = Math.min(2, 8192 / Math.max(pageSize.width, pageSize.height),
+          Math.sqrt(16_000_000 / (pageSize.width * pageSize.height)));
+        const viewport = page.getViewport({ scale });
+        canvas.height = Math.ceil(viewport.height);
+        canvas.width = Math.ceil(viewport.width);
+        await page.render({ canvas, viewport }).promise;
+        const image = await new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(`Cannot export page ${i}`)), 'image/jpeg', 0.95);
+        });
+        await onPage(image, pageSize.width, pageSize.height);
+      } finally {
+        page.cleanup();
+      }
+    }
+  } catch (error) {
+    if (error instanceof Error && error.name === 'PasswordException') {
+      throw new Error('This PDF requires its correct password.');
+    }
+    throw error;
+  } finally {
+    canvas.width = canvas.height = 0;
+    await task.destroy();
+  }
 }
 
 // Download helper function
@@ -76,9 +85,14 @@ export function downloadFile(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-// Download multiple files as zip (for PDF to JPG)
+// Browsers can block consecutive downloads. Already-compressed JPEGs need no deflate pass.
 export async function downloadMultipleFiles(blobs: Blob[], baseName: string) {
-  blobs.forEach((blob, index) => {
-    downloadFile(blob, `${baseName}_page_${index + 1}.jpg`);
-  });
+  if (blobs.length === 1) return downloadFile(blobs[0], `${baseName}_page_1.jpg`);
+  const { zipSync } = await import('fflate');
+  const entries: Record<string, Uint8Array> = {};
+  for (const [index, blob] of blobs.entries()) {
+    entries[`${baseName}_page_${index + 1}.jpg`] = new Uint8Array(await blob.arrayBuffer());
+  }
+  const zip = zipSync(entries, { level: 0 });
+  downloadFile(new Blob([zip.buffer as ArrayBuffer], { type: 'application/zip' }), `${baseName}.zip`);
 }

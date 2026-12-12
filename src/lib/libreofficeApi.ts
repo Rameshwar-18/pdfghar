@@ -1,6 +1,6 @@
 // LibreOffice API client — calls your self-hosted conversion server on AWS Lightsail
 
-const API_URL = import.meta.env.VITE_LIBREOFFICE_API_URL;
+const API_URL = (import.meta.env.VITE_LIBREOFFICE_API_URL || '').trim().replace(/\/+$/, '');
 const API_KEY = import.meta.env.VITE_LIBREOFFICE_API_KEY;
 
 export type ConversionType =
@@ -16,13 +16,7 @@ export type ConversionType =
   | 'pdf-to-pptx'
   | 'pdf-to-pdfa';
 
-/**
- * Sends a file to the LibreOffice API and returns the converted file as a Blob.
- */
-export async function convertWithLibreOffice(
-  file: File,
-  conversionType: ConversionType
-): Promise<{ blob: Blob; fileName: string }> {
+export async function postFile(route: string, file: File, fields: Record<string, string> = {}) {
   if (!API_URL) {
     throw new Error('VITE_LIBREOFFICE_API_URL is not configured');
   }
@@ -30,19 +24,15 @@ export async function convertWithLibreOffice(
     throw new Error('VITE_LIBREOFFICE_API_KEY is not configured');
   }
 
-  const formData = new FormData();
-  formData.append('file', file);
-
-  const response = await fetch(`${API_URL}/convert/${conversionType}`, {
-    method: 'POST',
-    headers: {
-      'x-api-key': API_KEY,
-    },
-    body: formData,
+  const body = new FormData();
+  body.append('file', file);
+  for (const [key, value] of Object.entries(fields)) body.append(key, value);
+  const response = await fetch(`${API_URL}/${route}`, {
+    method: 'POST', headers: { 'x-api-key': API_KEY }, body,
   });
 
   if (!response.ok) {
-    let errorMessage = `Conversion failed (${response.status})`;
+    let errorMessage = response.status === 413 ? 'Maximum file size is 25 MB.' : `Conversion failed (${response.status})`;
     try {
       const errorData = await response.json();
       errorMessage = errorData.error || errorMessage;
@@ -52,6 +42,20 @@ export async function convertWithLibreOffice(
     throw new Error(errorMessage);
   }
 
+  if (response.headers.get('Content-Type')?.includes('text/html')) {
+    throw new Error('The conversion server returned a web page. Check the API URL.');
+  }
+  return response;
+}
+
+/**
+ * Sends a file to the LibreOffice API and returns the converted file as a Blob.
+ */
+export async function convertWithLibreOffice(
+  file: File,
+  conversionType: ConversionType
+): Promise<{ blob: Blob; fileName: string }> {
+  const response = await postFile(`convert/${conversionType}`, file);
   const blob = await response.blob();
 
   // Get filename from Content-Disposition header, or fall back to a default

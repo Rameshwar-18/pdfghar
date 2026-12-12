@@ -15,14 +15,15 @@ except ImportError:
 
 try:
     import pdfplumber
-    import openpyxl
     from openpyxl import Workbook
+    from openpyxl.cell import WriteOnlyCell
     PDFPLUMBER_AVAILABLE = True
 except ImportError:
     PDFPLUMBER_AVAILABLE = False
 
 try:
     from pdf2image import convert_from_path
+    from PIL import Image
     from pptx import Presentation
     from pptx.util import Inches
     PDF2PPTX_AVAILABLE = True
@@ -38,7 +39,8 @@ logger = logging.getLogger(__name__)
 
 UPLOAD_DIR = '/tmp/python-uploads'
 OUTPUT_DIR = '/tmp/python-outputs'
-MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB
+# Node enforces the 25 MiB file limit. Include room for multipart headers.
+app.config['MAX_CONTENT_LENGTH'] = 26 * 1024 * 1024
 
 # Create directories
 os.makedirs(UPLOAD_DIR, exist_ok=True)
@@ -54,6 +56,23 @@ def health():
             'pdf2pptx': PDF2PPTX_AVAILABLE
         }
     })
+
+def spreadsheet_cell(sheet, text):
+    # Preserve PDF content literally, including leading '=' and Excel error names.
+    if not isinstance(text, str):
+        return text
+    cell = WriteOnlyCell(sheet, value=text)
+    cell.data_type = 's'
+    return cell
+
+
+def cleanup_files(*paths):
+    for path in paths:
+        try:
+            Path(path).unlink(missing_ok=True)
+        except OSError:
+            logger.warning("Failed to clean up temporary conversion file", exc_info=True)
+
 
 @app.route('/convert/pdf-to-docx', methods=['POST'])
 def pdf_to_docx():
@@ -103,15 +122,9 @@ def pdf_to_docx():
         
     except Exception as e:
         logger.error(f'[{job_id}] Conversion error: {str(e)}', exc_info=True)
-        return jsonify({'error': f'Conversion failed: {str(e)}'}), 500
+        return jsonify({'error': 'Conversion failed. Check the PDF and try again.'}), 500
     finally:
-        # Cleanup
-        for path in [input_path, output_path]:
-            try:
-                if os.path.exists(path):
-                    os.remove(path)
-            except:
-                pass
+        cleanup_files(input_path, output_path)
 
 @app.route('/convert/pdf-to-xlsx', methods=['POST'])
 def pdf_to_xlsx():
@@ -148,7 +161,7 @@ def pdf_to_xlsx():
                         ws = wb.create_sheet(title=f'Page{page_num}_Table{table_num}')
                         for row in table:
                             if row:  # Skip empty rows
-                                ws.append(row)
+                                ws.append([spreadsheet_cell(ws, value) for value in row])
                         ws.close()
                 else:
                     # If no tables, extract text as a single column
@@ -157,7 +170,7 @@ def pdf_to_xlsx():
                         ws = wb.create_sheet(title=f'Page{page_num}_Text')
                         for line in text.split('\n'):
                             if line.strip():
-                                ws.append([line.strip()])
+                                ws.append([spreadsheet_cell(ws, line.strip())])
                         ws.close()
                 page.flush_cache()
         
@@ -184,15 +197,9 @@ def pdf_to_xlsx():
         
     except Exception as e:
         logger.error(f'[{job_id}] Conversion error: {str(e)}', exc_info=True)
-        return jsonify({'error': f'Conversion failed: {str(e)}'}), 500
+        return jsonify({'error': 'Conversion failed. Check the PDF and try again.'}), 500
     finally:
-        # Cleanup
-        for path in [input_path, output_path]:
-            try:
-                if os.path.exists(path):
-                    os.remove(path)
-            except:
-                pass
+        cleanup_files(input_path, output_path)
 
 @app.route('/convert/pdf-to-pptx', methods=['POST'])
 def pdf_to_pptx():
@@ -219,8 +226,6 @@ def pdf_to_pptx():
         # Convert PDF pages to images, then to PPTX
         logger.info(f'[{job_id}] Starting PDF to PPTX conversion...')
         prs = Presentation()
-        prs.slide_width = Inches(10)
-        prs.slide_height = Inches(7.5)
         
         # Let Poppler write PNGs directly. Avoid decoding every page into RAM
         # and then re-encoding each bitmap with Pillow on the same CPU.
@@ -229,9 +234,22 @@ def pdf_to_pptx():
                 input_path, dpi=150, fmt='png', output_folder=image_dir,
                 paths_only=True, thread_count=1, timeout=110,
             )
+            if not images:
+                return jsonify({'error': 'No pages found in PDF'}), 400
+            # Slides share a single size. Fit mixed page orientations without stretching.
+            with Image.open(images[0]) as first:
+                ratio = max(0.1, min(10, first.width / first.height))
+            prs.slide_width = Inches(10 * min(1, ratio))
+            prs.slide_height = Inches(10 / max(1, ratio))
             for img_path in images:
+                with Image.open(img_path) as image:
+                    scale = min(prs.slide_width / image.width, prs.slide_height / image.height)
+                    width, height = round(image.width * scale), round(image.height * scale)
                 slide = prs.slides.add_slide(prs.slide_layouts[6])
-                slide.shapes.add_picture(img_path, 0, 0, width=prs.slide_width, height=prs.slide_height)
+                slide.shapes.add_picture(
+                    img_path, (prs.slide_width - width) // 2, (prs.slide_height - height) // 2,
+                    width=width, height=height,
+                )
                 os.remove(img_path)
         
         prs.save(output_path)
@@ -254,15 +272,9 @@ def pdf_to_pptx():
         
     except Exception as e:
         logger.error(f'[{job_id}] Conversion error: {str(e)}', exc_info=True)
-        return jsonify({'error': f'Conversion failed: {str(e)}'}), 500
+        return jsonify({'error': 'Conversion failed. Check the PDF and try again.'}), 500
     finally:
-        # Cleanup
-        for path in [input_path, output_path]:
-            try:
-                if os.path.exists(path):
-                    os.remove(path)
-            except:
-                pass
+        cleanup_files(input_path, output_path)
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=3001, debug=False)

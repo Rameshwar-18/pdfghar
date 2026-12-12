@@ -40,16 +40,48 @@ jobs:
           node-version: 22
           package-manager-cache: false
 
-      - name: Build frontend
+      - name: Check and build frontend
         run: |
           npm ci --no-audit --no-fund
+          npm run lint
+          npm run typecheck
           npm run build
+
+      - name: Smoke test the frontend without environment variables
+        run: |
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          preview=$!
+          trap 'kill "$preview"' EXIT
+          curl -fsS --retry 8 --retry-delay 1 --retry-connrefused http://127.0.0.1:4173/ -o /dev/null
+          for page in / /merge-pdf /split-pdf /admin; do
+            echo "Checking $page"
+            timeout 45 google-chrome --headless --disable-gpu --disable-background-networking \
+              --user-data-dir="$RUNNER_TEMP/chrome-ci" --virtual-time-budget=10000 \
+              --dump-dom "http://127.0.0.1:4173$page" > "$RUNNER_TEMP/page.html"
+            case "$page" in
+              /) grep -Fq 'href="/merge-pdf"' "$RUNNER_TEMP/page.html" ;;
+              /admin) grep -Fq 'Admin Access Required' "$RUNNER_TEMP/page.html" ;;
+              *) grep -Fq 'type="file"' "$RUNNER_TEMP/page.html" ;;
+            esac
+          done
+
+      - name: Test Supabase policies on disposable PostgreSQL
+        run: |
+          docker run -d --name ci-postgres --network none -e POSTGRES_PASSWORD=ci-only postgres:16-alpine
+          trap 'docker rm -f ci-postgres' EXIT
+          docker cp supabase/setup.sql ci-postgres:/tmp/setup.sql
+          for _ in {1..30}; do
+            if docker exec ci-postgres pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          docker exec -i ci-postgres psql -U postgres -v ON_ERROR_STOP=1 < .github/test-supabase.sql
 
       - name: Check API and deployment scripts
         run: |
           bash -n .github/deploy-api.sh
+          bash -n libreoffice-api/troubleshoot-connection.sh
           node --check libreoffice-api/server.js
-          python3 -m py_compile libreoffice-api/python-service/app.py
+          python3 -m py_compile libreoffice-api/python-service/app.py libreoffice-api/test_conversions.py
           docker compose -f libreoffice-api/docker-compose.yml config --quiet
 
       - name: Test the Docker stack with a temporary TLS certificate
@@ -77,6 +109,18 @@ jobs:
             -F "file=@$RUNNER_TEMP/sample.html;type=text/html" \
             https://api.pdfghar.in/convert/html-to-pdf -o "$RUNNER_TEMP/sample.pdf"
           test "$(head -c 5 "$RUNNER_TEMP/sample.pdf")" = '%PDF-'
+          # Use an unsupported route so this checks transport and upload limits only.
+          truncate -s 25M "$RUNNER_TEMP/limit.pdf"
+          check_limit() {
+            curl --resolve api.pdfghar.in:443:127.0.0.1 --cacert "$cert/fullchain.pem" \
+              -sS --max-time 60 -H "x-api-key: $API_KEY" -o "$RUNNER_TEMP/result.json" \
+              -w '%{http_code}' -F "file=@$RUNNER_TEMP/limit.pdf;type=application/pdf" \
+              https://api.pdfghar.in/convert/unsupported
+          }
+          test "$(check_limit)" = 400
+          grep -Fq 'Unknown conversion type' "$RUNNER_TEMP/result.json"
+          truncate -s +1 "$RUNNER_TEMP/limit.pdf"
+          test "$(check_limit)" = 413
           docker compose exec -T -e API_KEY="$API_KEY" python-api python - < test_conversions.py
 
   deploy:

@@ -1,7 +1,9 @@
+BEGIN;
+
 -- Pdf Ghar Supabase Database Setup
 -- Run this SQL in Supabase Dashboard > SQL Editor
 
--- 1. Create file_processing_jobs table
+-- Create file_processing_jobs table
 CREATE TABLE IF NOT EXISTS public.file_processing_jobs (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   job_type TEXT NOT NULL,
@@ -15,7 +17,9 @@ CREATE TABLE IF NOT EXISTS public.file_processing_jobs (
   updated_at TIMESTAMPTZ DEFAULT now()
 );
 
--- 2. Create file_uploads table
+ALTER TABLE public.file_processing_jobs ADD COLUMN IF NOT EXISTS processing_time_ms INTEGER;
+
+-- Create file_uploads table
 CREATE TABLE IF NOT EXISTS public.file_uploads (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   file_name TEXT NOT NULL,
@@ -29,67 +33,21 @@ CREATE TABLE IF NOT EXISTS public.file_uploads (
   created_at TIMESTAMPTZ DEFAULT now()
 );
 
--- 3. Enable Row Level Security
+-- Enable Row Level Security
 ALTER TABLE public.file_processing_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.file_uploads ENABLE ROW LEVEL SECURITY;
 
--- 4. Create policies to allow anonymous access (since app uses anon key)
-CREATE POLICY "Allow anonymous insert on file_processing_jobs"
-  ON public.file_processing_jobs FOR INSERT
-  TO anon WITH CHECK (true);
-
-CREATE POLICY "Allow anonymous select on file_processing_jobs"
-  ON public.file_processing_jobs FOR SELECT
-  TO anon USING (true);
-
-CREATE POLICY "Allow anonymous update on file_processing_jobs"
-  ON public.file_processing_jobs FOR UPDATE
-  TO anon USING (true) WITH CHECK (true);
-
-CREATE POLICY "Allow anonymous delete on file_processing_jobs"
-  ON public.file_processing_jobs FOR DELETE
-  TO anon USING (true);
-
-CREATE POLICY "Allow anonymous insert on file_uploads"
-  ON public.file_uploads FOR INSERT
-  TO anon WITH CHECK (true);
-
-CREATE POLICY "Allow anonymous select on file_uploads"
-  ON public.file_uploads FOR SELECT
-  TO anon USING (true);
-
-CREATE POLICY "Allow anonymous update on file_uploads"
-  ON public.file_uploads FOR UPDATE
-  TO anon USING (true) WITH CHECK (true);
-
-CREATE POLICY "Allow anonymous delete on file_uploads"
-  ON public.file_uploads FOR DELETE
-  TO anon USING (true);
-
--- 5. Create indexes for performance
+-- Create indexes for performance
 CREATE INDEX IF NOT EXISTS idx_file_processing_jobs_status ON public.file_processing_jobs (status);
 CREATE INDEX IF NOT EXISTS idx_file_processing_jobs_created_at ON public.file_processing_jobs (created_at);
 CREATE INDEX IF NOT EXISTS idx_file_uploads_created_at ON public.file_uploads (created_at);
 
--- 6. Create storage bucket for PDF files
+-- Create storage bucket for PDF files
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('pdf-files', 'pdf-files', false)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET public = false;
 
--- 7. Storage policies for the pdf-files bucket
-CREATE POLICY "Allow anonymous upload to pdf-files"
-  ON storage.objects FOR INSERT
-  TO anon WITH CHECK (bucket_id = 'pdf-files');
-
-CREATE POLICY "Allow anonymous read from pdf-files"
-  ON storage.objects FOR SELECT
-  TO anon USING (bucket_id = 'pdf-files');
-
-CREATE POLICY "Allow anonymous delete from pdf-files"
-  ON storage.objects FOR DELETE
-  TO anon USING (bucket_id = 'pdf-files');
-
--- 8. Create reported_issues table
+-- Create reported_issues table
 CREATE TABLE IF NOT EXISTS public.reported_issues (
   id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
   message TEXT NOT NULL,
@@ -103,38 +61,81 @@ CREATE TABLE IF NOT EXISTS public.reported_issues (
 
 ALTER TABLE public.reported_issues ENABLE ROW LEVEL SECURITY;
 
-CREATE POLICY "Allow anonymous insert on reported_issues"
-  ON public.reported_issues FOR INSERT
-  TO anon WITH CHECK (true);
-
-CREATE POLICY "Allow anonymous select on reported_issues"
-  ON public.reported_issues FOR SELECT
-  TO anon USING (true);
-
-CREATE POLICY "Allow anonymous update on reported_issues"
-  ON public.reported_issues FOR UPDATE
-  TO anon USING (true) WITH CHECK (true);
-
-CREATE POLICY "Allow anonymous delete on reported_issues"
-  ON public.reported_issues FOR DELETE
-  TO anon USING (true);
-
 CREATE INDEX IF NOT EXISTS idx_reported_issues_created_at ON public.reported_issues (created_at);
 CREATE INDEX IF NOT EXISTS idx_reported_issues_status ON public.reported_issues (status);
 
--- 9. Create storage bucket for issue screenshots
+-- Create storage bucket for issue screenshots
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('issue-images', 'issue-images', false)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET public = false;
 
-CREATE POLICY "Allow anonymous upload to issue-images"
-  ON storage.objects FOR INSERT
-  TO anon WITH CHECK (bucket_id = 'issue-images');
+-- Replace only PDF Ghar's old anonymous policies and this script's own policies.
+DROP POLICY IF EXISTS "Allow anonymous insert on file_processing_jobs" ON public.file_processing_jobs;
+DROP POLICY IF EXISTS "Allow anonymous select on file_processing_jobs" ON public.file_processing_jobs;
+DROP POLICY IF EXISTS "Allow anonymous update on file_processing_jobs" ON public.file_processing_jobs;
+DROP POLICY IF EXISTS "Allow anonymous delete on file_processing_jobs" ON public.file_processing_jobs;
+DROP POLICY IF EXISTS "Allow anonymous insert on file_uploads" ON public.file_uploads;
+DROP POLICY IF EXISTS "Allow anonymous select on file_uploads" ON public.file_uploads;
+DROP POLICY IF EXISTS "Allow anonymous update on file_uploads" ON public.file_uploads;
+DROP POLICY IF EXISTS "Allow anonymous delete on file_uploads" ON public.file_uploads;
+DROP POLICY IF EXISTS "Allow anonymous upload to pdf-files" ON storage.objects;
+DROP POLICY IF EXISTS "Allow anonymous read from pdf-files" ON storage.objects;
+DROP POLICY IF EXISTS "Allow anonymous delete from pdf-files" ON storage.objects;
+DROP POLICY IF EXISTS "Allow anonymous insert on reported_issues" ON public.reported_issues;
+DROP POLICY IF EXISTS "Allow anonymous select on reported_issues" ON public.reported_issues;
+DROP POLICY IF EXISTS "Allow anonymous update on reported_issues" ON public.reported_issues;
+DROP POLICY IF EXISTS "Allow anonymous delete on reported_issues" ON public.reported_issues;
+DROP POLICY IF EXISTS "Allow anonymous upload to issue-images" ON storage.objects;
+DROP POLICY IF EXISTS "Allow anonymous read from issue-images" ON storage.objects;
+DROP POLICY IF EXISTS "Allow anonymous delete from issue-images" ON storage.objects;
 
-CREATE POLICY "Allow anonymous read from issue-images"
-  ON storage.objects FOR SELECT
-  TO anon USING (bucket_id = 'issue-images');
+-- Dashboard access requires a trusted Supabase Auth app_metadata role.
+-- The conversion server writes metadata using its server-only service role.
+REVOKE ALL ON public.file_processing_jobs FROM anon, PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.file_processing_jobs TO authenticated, service_role;
+DROP POLICY IF EXISTS "PDF Ghar admin" ON public.file_processing_jobs;
+CREATE POLICY "PDF Ghar admin" ON public.file_processing_jobs
+  FOR ALL TO authenticated
+  USING ((SELECT auth.jwt()) -> 'app_metadata' ->> 'role' = 'admin')
+  WITH CHECK ((SELECT auth.jwt()) -> 'app_metadata' ->> 'role' = 'admin');
 
-CREATE POLICY "Allow anonymous delete from issue-images"
-  ON storage.objects FOR DELETE
-  TO anon USING (bucket_id = 'issue-images');
+REVOKE ALL ON public.file_uploads FROM anon, PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.file_uploads TO authenticated, service_role;
+DROP POLICY IF EXISTS "PDF Ghar admin" ON public.file_uploads;
+CREATE POLICY "PDF Ghar admin" ON public.file_uploads
+  FOR ALL TO authenticated
+  USING ((SELECT auth.jwt()) -> 'app_metadata' ->> 'role' = 'admin')
+  WITH CHECK ((SELECT auth.jwt()) -> 'app_metadata' ->> 'role' = 'admin');
+
+REVOKE ALL ON public.reported_issues FROM anon, PUBLIC;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.reported_issues TO authenticated, service_role;
+DROP POLICY IF EXISTS "PDF Ghar admin" ON public.reported_issues;
+CREATE POLICY "PDF Ghar admin" ON public.reported_issues
+  FOR ALL TO authenticated
+  USING ((SELECT auth.jwt()) -> 'app_metadata' ->> 'role' = 'admin')
+  WITH CHECK ((SELECT auth.jwt()) -> 'app_metadata' ->> 'role' = 'admin');
+
+DROP POLICY IF EXISTS "PDF Ghar admin files" ON storage.objects;
+CREATE POLICY "PDF Ghar admin files" ON storage.objects
+  FOR ALL TO authenticated
+  USING (bucket_id IN ('pdf-files', 'issue-images') AND (SELECT auth.jwt()) -> 'app_metadata' ->> 'role' = 'admin')
+  WITH CHECK (bucket_id IN ('pdf-files', 'issue-images') AND (SELECT auth.jwt()) -> 'app_metadata' ->> 'role' = 'admin');
+
+-- Visitors can submit an issue and an optional image without reading other reports.
+GRANT INSERT (message, email, page_path, image_path, status) ON public.reported_issues TO anon;
+DROP POLICY IF EXISTS "Submit issue" ON public.reported_issues;
+CREATE POLICY "Submit issue" ON public.reported_issues
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (status = 'open' AND length(trim(message)) BETWEEN 1 AND 10000
+    AND (image_path IS NULL OR image_path ~ '^reports/[a-zA-Z0-9_-]+[.](png|jpe?g|webp)$'));
+
+UPDATE storage.buckets
+SET file_size_limit = 5242880, allowed_mime_types = ARRAY['image/png','image/jpeg','image/webp']
+WHERE id = 'issue-images';
+DROP POLICY IF EXISTS "Submit issue screenshot" ON storage.objects;
+CREATE POLICY "Submit issue screenshot" ON storage.objects
+  FOR INSERT TO anon, authenticated
+  WITH CHECK (bucket_id = 'issue-images'
+    AND name ~ '^reports/[a-zA-Z0-9_-]+[.](png|jpe?g|webp)$');
+
+COMMIT;

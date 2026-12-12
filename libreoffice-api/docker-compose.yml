@@ -30,9 +30,13 @@ services:
     restart: always
     environment:
       - PORT=3000
+      - SUPABASE_URL=${SUPABASE_URL:-}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
+      - GLOBAL_RATE_LIMIT_MAX=${GLOBAL_RATE_LIMIT_MAX:-500}
+      - HEAVY_RATE_LIMIT_MAX=${HEAVY_RATE_LIMIT_MAX:-80}
       - API_KEY=${API_KEY:-change-this-to-a-secure-key}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://pdfghar.in,https://www.pdfghar.in,http://localhost:8080}
-      - PYTHON_API_URL=http://python-api:3001
+      - PYTHON_API_URL=${PYTHON_API_URL:-http://python-api:3001}
       - REDIS_URL=redis://:${REDIS_PASSWORD:-change-this-redis-password}@redis:6379/0
       - QUEUE_CONCURRENCY=${QUEUE_CONCURRENCY:-2}
     volumes:

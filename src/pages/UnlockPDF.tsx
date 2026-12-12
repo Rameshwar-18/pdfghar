@@ -4,7 +4,7 @@ const UnlockPDF = () => {
   return (
     <ConversionTool
       title="Unlock PDF"
-      description="Remove password protection from PDF files"
+      description="Use your password to save a flattened, unlocked copy on your device."
       inputFormat="pdf"
       outputFormat="PDF"
       pdfOperation="unlock"

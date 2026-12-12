@@ -1,14 +1,12 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useRef } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
 import { Upload, X, Bold, Italic, Grid3X3 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { watermarkPDF, WatermarkConfig } from "@/lib/pdfOperations";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+import { usePdfPreview } from "@/hooks/usePdfPreview";
+import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
 
 type Position = WatermarkConfig["position"];
 
@@ -43,8 +41,6 @@ const positionGrid: { key: Position; row: number; col: number }[] = [
 
 const WatermarkPDF = () => {
   const [file, setFile] = useState<File | null>(null);
-  const [thumbnails, setThumbnails] = useState<string[]>([]);
-  const [pageCount, setPageCount] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
 
@@ -59,21 +55,14 @@ const WatermarkPDF = () => {
   const [mosaic, setMosaic] = useState(false);
   const [rotation, setRotation] = useState(45);
 
-  const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
   const colorInputRef = useRef<HTMLInputElement>(null);
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    if (acceptedFiles.length > 0) {
-      if (acceptedFiles[0].size > MAX_FILE_SIZE) {
-        toast({ title: "File too large", description: `Maximum file size is 25 MB. Your file is ${(acceptedFiles[0].size / 1024 / 1024).toFixed(1)} MB.`, variant: "destructive" });
-        return;
-      }
-      setFile(acceptedFiles[0]);
-    }
-  }, [toast]);
-
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop,
+    onDropAccepted: ([selected]) => {
+      setFile(selected);
+    },
+    onDropRejected: onFilesRejected,
+    disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
     multiple: false,
     maxSize: MAX_FILE_SIZE,
@@ -81,33 +70,7 @@ const WatermarkPDF = () => {
     noKeyboard: true,
   });
 
-  useEffect(() => {
-    if (!file) { setThumbnails([]); setPageCount(0); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        const count = pdf.numPages;
-        if (!cancelled) setPageCount(count);
-        const thumbs: string[] = [];
-        for (let i = 1; i <= Math.min(count, 20); i++) {
-          const page = await pdf.getPage(i);
-          const viewport = page.getViewport({ scale: 0.4 });
-          const canvas = document.createElement("canvas");
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          const ctx = canvas.getContext("2d")!;
-          await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-          thumbs.push(canvas.toDataURL("image/png"));
-        }
-        if (!cancelled) setThumbnails(thumbs);
-      } catch {
-        if (!cancelled) { setThumbnails([]); setPageCount(0); }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [file]);
+  const { thumbnails, pageCount, error: previewError } = usePdfPreview(file, 20, 0.4);
 
   const handleWatermark = async () => {
     if (!file || !text.trim()) {
@@ -124,8 +87,8 @@ const WatermarkPDF = () => {
       };
       await watermarkPDF(file, config);
       toast({ title: "Watermark added!", description: "Your watermarked PDF has been downloaded." });
-    } catch (error: any) {
-      toast({ title: "Watermark failed", description: error?.message || "Please try again.", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Watermark failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
@@ -169,6 +132,7 @@ const WatermarkPDF = () => {
       )}
 
       <input {...getInputProps()} />
+      {previewError && <p className="text-center text-destructive p-3" role="alert">{previewError}</p>}
 
       <main className="flex-1 flex flex-col items-center px-4">
         {!file ? (
@@ -185,7 +149,7 @@ const WatermarkPDF = () => {
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center min-w-[280px] sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
                   Select PDF file
                 </button>
@@ -312,7 +276,7 @@ const WatermarkPDF = () => {
                       {/* Font family */}
                       <select
                         value={fontFamily}
-                        onChange={(e) => setFontFamily(e.target.value as any)}
+                        onChange={(e) => setFontFamily(e.target.value as WatermarkConfig["fontFamily"])}
                         className="border rounded-lg px-2 py-2 text-xs bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                       >
                         {fontFamilies.map((f) => (

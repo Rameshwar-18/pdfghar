@@ -13,7 +13,7 @@ Free online PDF tools — merge, split, compress, convert, rotate, watermark, an
 | Compress PDF | API | LibreOffice API |
 | Rotate PDF | Client-side | pdf-lib |
 | Watermark PDF | Client-side | pdf-lib |
-| Unlock PDF | Client-side | pdf-lib |
+| Unlock PDF | Client-side | PDF.js verifies the password and pdf-lib saves an image-only copy |
 | PDF to JPG | Client-side | pdfjs-dist (renders pages to canvas) |
 | JPG to PDF | Client-side | pdf-lib (embeds images) |
 | Word to PDF | API | LibreOffice headless |
@@ -23,7 +23,7 @@ Free online PDF tools — merge, split, compress, convert, rotate, watermark, an
 | Excel to PDF | API | LibreOffice headless |
 | PDF to Excel | API | Python (pdfplumber + openpyxl) |
 | HTML to PDF | API | LibreOffice headless |
-| PDF to PDF/A | API | LibreOffice headless |
+| PDF to PDF/A | API | Ghostscript |
 
 **Client-side** tools run entirely in the browser — no files leave the user's device.
 **API** tools send files to a self-hosted LibreOffice API backend for processing.
@@ -61,21 +61,21 @@ Free online PDF tools — merge, split, compress, convert, rotate, watermark, an
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 22 (22.12 or newer)
 - npm
 
 ### Local Development
 
 ```bash
 # Clone the repo
-git clone https://github.com/your-username/we-love-pdf.git
-cd we-love-pdf
+git clone https://github.com/Rameshwar-18/pdfghar.git
+cd pdfghar
 
 # Install dependencies
 npm install
 
 # Create environment file
-cp .env.example .env
+touch .env
 # Edit .env with your keys (see Environment Variables below)
 
 # Start dev server
@@ -93,10 +93,20 @@ VITE_SUPABASE_URL=your-supabase-project-url
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 VITE_LIBREOFFICE_API_URL=https://your-api-domain.com
 VITE_LIBREOFFICE_API_KEY=your-api-key
-VITE_ADMIN_PASSWORD=your-admin-password
 ```
 
-> Client-side tools (Merge, Rotate, Watermark, Unlock) work without any env vars. API-based tools require Supabase and the LibreOffice API to be configured.
+Browser tools work without environment variables. API tools require only the two LibreOffice settings. Conversion inputs and generated files go directly between the browser and the API. Supabase is optional for reporting, job metadata and administration.
+
+### Admin access and existing installations
+
+The dashboard uses Supabase Auth. Remove the old `VITE_ADMIN_PASSWORD` setting and rotate it anywhere it was reused. The browser receives all `VITE_` values, including the shared conversion API key. Never put a service role key in a frontend variable.
+
+1. Review and run [supabase/setup.sql](supabase/setup.sql) separately in your Supabase SQL editor. It replaces the previous anonymous policies for PDF Ghar. Deploying the website does not update database permissions.
+2. In the intended Supabase project, create or select the administrator under Authentication → Users. Set the trusted user's `app_metadata.role` to `admin` with a server-side Auth admin client. Use the account's verified user ID and keep unrelated metadata intact. See [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security).
+3. Set the two frontend Supabase variables above and sign in at `/admin` with that account's email and password. Sign out and back in after a role change.
+4. For private server metrics and job logging, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the API server's private `.env` for the same project. Use the trusted HTTPS API origin. Leave both blank to disable these integrations. Public health checks still use `/health`.
+
+Visitors can submit reports with a PNG, JPEG or WebP screenshot up to 5 MB. The SQL restricts access to reports, files and job history to administrators. Existing projects retain their current policies until the SQL is applied. Review additional policies created outside this repository separately.
 
 ## Building for Production
 
@@ -121,7 +131,7 @@ Output goes to `dist/`. The build uses code-splitting — each page is a separat
 
 ### GitHub Actions and SSH deployment
 
-[PDF Ghar CI/CD](.github/workflows/ci-cd.yml) builds the frontend and checks the API on pushes to `testing` and `main`, pull requests into `main`, and manual runs. API or workflow changes also start the Docker stack on the runner and convert a sample HTML file to PDF through HTTPS. Amplify still publishes the frontend.
+[PDF Ghar CI/CD](.github/workflows/ci-cd.yml) runs lint, type checks, a frontend build, browser smoke tests, disposable PostgreSQL tests and API checks on pushes to `testing` and `main`, pull requests into `main`, and manual runs. API or workflow changes also start the Docker stack on the runner and convert a sample HTML file to PDF through HTTPS. Amplify still publishes the frontend.
 
 The SSH job updates an **existing** Docker Compose installation on Lightsail. It runs only after CI passes on `main`, for API or workflow changes or a manual run. Deployment starts disabled.
 

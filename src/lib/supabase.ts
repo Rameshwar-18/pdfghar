@@ -3,29 +3,38 @@ import { createClient } from '@supabase/supabase-js'
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-if (!supabaseUrl) {
-  throw new Error('VITE_SUPABASE_URL is not defined. Check your .env file.')
-}
-
-if (!supabaseAnonKey) {
-  throw new Error('VITE_SUPABASE_ANON_KEY is not defined. Check your .env file.')
-}
-
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    persistSession: false,
-    autoRefreshToken: false,
+// Only the dashboard and issue reports depend on Supabase.
+function configureDatabase() {
+  if (!supabaseUrl || !supabaseAnonKey) return null
+  try {
+    return createClient(supabaseUrl, supabaseAnonKey, {
+      auth: { persistSession: false, detectSessionInUrl: false }
+    })
+  } catch {
+    console.warn('Supabase configuration is invalid. Reporting and admin tools are unavailable.')
+    return null
   }
-})
+}
 
-// Database types
+export const supabase = configureDatabase()
+
+export interface JobFile {
+  name?: string
+  size?: number
+  mimeType?: string
+  path?: string
+  fileName?: string
+  FileName?: string
+  Url?: string
+}
+
 export interface FileProcessingJob {
   id: string
   job_type: string
   status: string
-  input_files: any
-  output_files: any
-  parameters: any
+  input_files: JobFile[] | null
+  output_files: JobFile[] | null
+  parameters: Record<string, unknown> | null
   error_message?: string
   created_at: string
   updated_at: string

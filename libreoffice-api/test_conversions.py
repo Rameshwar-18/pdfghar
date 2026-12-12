@@ -3,6 +3,7 @@ import json
 import os
 import unittest
 from io import BytesIO
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -21,8 +22,8 @@ class ConversionTests(unittest.TestCase):
                 doc.new_page().insert_text((50, 90), f"Page {n}")
             cls.pdf = doc.tobytes()
 
-    def post(self, route, **fields):
-        upload = FileStorage(BytesIO(self.pdf), filename="sample.pdf", content_type="application/pdf")
+    def post(self, route, pdf=None, filename="sample.pdf", content_type="application/pdf", **fields):
+        upload = FileStorage(BytesIO(self.pdf if pdf is None else pdf), filename=filename, content_type=content_type)
         boundary, body = encode_multipart(dict(file=upload, **fields))
         req = Request("http://libreoffice-api:3000/" + route, data=body, headers={
             "Content-Type": "multipart/form-data; boundary=" + boundary,
@@ -52,10 +53,49 @@ class ConversionTests(unittest.TestCase):
         with fitz.open(stream=body, filetype="pdf") as pdf:
             self.assertEqual([page.get_text().strip() for page in pdf], ["Page 1", "Page 3"])
 
+    def test_repeated_ranges(self):
+        ranges = [{"from": 2, "to": 2}] * 2
+        body, _ = self.post("split-pdf", ranges=json.dumps(ranges))
+        with ZipFile(BytesIO(body)) as archive:
+            self.assertEqual(archive.namelist(), ["sample_pages_2-2.pdf", "sample_pages_2-2_2.pdf"])
+
+    def test_private_metrics_require_admin_session(self):
+        req = Request("http://libreoffice-api:3000/admin/health", headers={"x-api-key": os.environ["API_KEY"]})
+        with self.assertRaises(HTTPError) as failure:
+            urlopen(req, timeout=10)
+        self.assertEqual(failure.exception.code, 401)
+
+    def test_invalid_requests(self):
+        for route, params in [
+            ("compress-pdf", {"level": "invalid"}),
+            ("compress-pdf", {"pdf": b""}),
+            ("compress-pdf", {"content_type": "image/png"}),
+            ("split-pdf", {"ranges": '[{"from":2,"to":1}]'}),
+            ("convert/unsupported", {}),
+        ]:
+            with self.subTest(route=route, fields=list(params)):
+                with self.assertRaises(HTTPError) as failure:
+                    self.post(route, **params)
+                self.assertEqual(failure.exception.code, 400)
+
+    def test_blank_excel_input_and_literal_text(self):
+        with fitz.open() as doc:
+            page = doc.new_page()
+            with self.assertRaises(HTTPError) as failure:
+                self.post("convert/pdf-to-xlsx", pdf=doc.tobytes())
+            self.assertEqual(failure.exception.code, 400)
+            page.insert_text((50, 90), "=1+2")
+            body, _ = self.post("convert/pdf-to-xlsx", pdf=doc.tobytes())
+        cell = load_workbook(BytesIO(body)).active["A1"]
+        self.assertEqual(cell.value, "=1+2")
+        self.assertEqual(cell.data_type, "s")
+
     def test_compression(self):
         body, headers = self.post("compress-pdf")
         self.assertEqual(int(headers["X-Original-Size"]), len(self.pdf))
         self.assertEqual(int(headers["X-Compressed-Size"]), len(body))
+        self.assertLessEqual(len(body), len(self.pdf))
+        self.assertEqual(int(headers["X-Savings-Percent"]), round((1 - len(body) / len(self.pdf)) * 100))
         with fitz.open(stream=body, filetype="pdf") as pdf:
             self.assertEqual(len(pdf), 3)
 
@@ -67,6 +107,8 @@ class ConversionTests(unittest.TestCase):
         slides = Presentation(BytesIO(body)).slides
         self.assertEqual(len(slides), 3)
         self.assertTrue(all(len(slide.shapes) == 1 for slide in slides))
+        picture = slides[0].shapes[0]
+        self.assertAlmostEqual(picture.width / picture.height, 595 / 842, places=2)
         body, _ = self.post("convert/pdf-to-docx")
         with ZipFile(BytesIO(body)) as archive:
             self.assertIn("word/document.xml", archive.namelist())

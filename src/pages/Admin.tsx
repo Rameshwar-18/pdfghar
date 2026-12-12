@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AdminDashboard } from "@/components/AdminDashboard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { supabase } from "@/lib/supabase";
 import { Lock, Eye, EyeOff } from "lucide-react";
 
 const Admin = () => {
@@ -11,22 +12,44 @@ const Admin = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
 
-  // Simple password protection - uses environment variable or fallback
-  const ADMIN_PASSWORD = import.meta.env.VITE_ADMIN_PASSWORD || "admin123";
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!supabase) return;
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAuthenticated(session?.user.app_metadata?.role === "admin");
+    });
+    return () => data.subscription.unsubscribe();
+  }, []);
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (password === ADMIN_PASSWORD) {
-      setIsAuthenticated(true);
-      setError("");
-    } else {
-      setError("Incorrect password. Access denied.");
+    if (!supabase || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+      if (error || data.user?.app_metadata?.role !== "admin") {
+        if (data.session) await supabase.auth.signOut({ scope: "local" });
+        setError("Sign-in failed. Use an account with administrator access.");
+      }
+    } catch {
+      setError("Cannot reach the sign-in service. Please try again.");
+    } finally {
+      setBusy(false);
       setPassword("");
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const { error } = await supabase.auth.signOut({ scope: "local" });
+    if (error) {
+      alert("Sign-out failed. Please try again.");
+      return;
+    }
     setIsAuthenticated(false);
+    setEmail("");
     setPassword("");
     setError("");
   };
@@ -43,11 +66,16 @@ const Admin = () => {
                 </div>
                 <CardTitle>Admin Access Required</CardTitle>
                 <CardDescription>
-                  Enter the admin password to access the dashboard
+                  {supabase ? "Sign in with your administrator account" : "Admin access requires Supabase configuration."}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={handleLogin} className="space-y-4">
+                  <div className="space-y-2">
+                    <label htmlFor="email" className="text-sm font-medium">Email</label>
+                    <Input id="email" type="email" autoComplete="username" required
+                      value={email} onChange={(e) => setEmail(e.target.value)} />
+                  </div>
                   <div className="space-y-2">
                     <label htmlFor="password" className="text-sm font-medium">
                       Password
@@ -55,6 +83,7 @@ const Admin = () => {
                     <div className="relative">
                       <Input
                         id="password"
+                        autoComplete="current-password"
                         type={showPassword ? "text" : "password"}
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
@@ -82,7 +111,7 @@ const Admin = () => {
                     </div>
                   )}
                   
-                  <Button type="submit" className="w-full">
+                  <Button disabled={!supabase || busy} type="submit" className="w-full">
                     Access Admin Dashboard
                   </Button>
                 </form>

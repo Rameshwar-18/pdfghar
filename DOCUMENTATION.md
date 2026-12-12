@@ -30,7 +30,7 @@
 PDF Ghar is a free online PDF toolkit that provides 16 tools for working with PDF files. Tools are split into two categories:
 
 - **Client-side tools** — run entirely in the user's browser using JavaScript PDF libraries. No files leave the device.
-- **Server-side tools** — upload files to a self-hosted API for processing with LibreOffice and Python, then return the result.
+- **Server-side tools** send documents to the API for temporary processing and direct download.
 
 The application is a single-page app (SPA) built with React and deployed on AWS Amplify. The conversion API runs on AWS Lightsail via Docker.
 
@@ -302,7 +302,7 @@ All routes are lazy-loaded using `React.lazy()` with a `Suspense` fallback spinn
 | `/html-to-pdf`   | `HTMLToPDF`    | HTML to PDF (via API)                       |
 | `/pdf-to-pdfa`   | `PDFToPDFA`    | PDF to PDF/A (via API)                      |
 | `/about`         | `About`        | About page                                  |
-| `/admin`         | `Admin`        | Admin dashboard (password-protected)        |
+| `/admin`         | `Admin`        | Admin dashboard (Supabase Auth)        |
 | `*`              | `NotFound`     | 404 catch-all                               |
 
 
@@ -311,7 +311,7 @@ All routes are lazy-loaded using `React.lazy()` with a `Suspense` fallback spinn
 `**ConversionTool.tsx`** — Reused by all API-based conversion pages. Handles:
 
 - File drag-and-drop upload
-- Supabase job creation and tracking
+- Direct file submission to the conversion API or local processing
 - Calling LibreOffice API or client-side PDF operations
 - Progress overlay
 - File download
@@ -470,37 +470,21 @@ User-submitted bug reports from the "Report Issue" button.
 
 | Bucket         | Visibility | Purpose                                   |
 | -------------- | ---------- | ----------------------------------------- |
-| `pdf-files`    | Private    | Uploaded and processed PDF/document files |
+| `pdf-files`    | Private    | Legacy stored files |
 | `issue-images` | Private    | Screenshots attached to bug reports       |
 
 
-Row-Level Security (RLS) is enabled on all tables with open policies for the `anon` role (insert, select, update, delete).
+[The Supabase setup script](supabase/setup.sql) uses an administrator role in Supabase Auth app metadata. Visitors can submit issues and screenshots. See [admin setup](README.md#admin-access-and-existing-installations) before upgrading.
 
 ---
 
 ## 9. File Lifecycle & Cleanup
 
-Files go through a defined lifecycle to manage storage on Supabase's free plan (1GB limit):
+Client-side tools work locally. Unlock PDF verifies the file password locally and saves an image-only copy. Text selection, links, interactive forms and signatures do not carry over.
 
-```
-Upload → Process → Download Available → Auto-Delete (1 minute)
-```
+API tools send the input once to the conversion server. It streams the output to the browser and cleans up the temporary job directories after completion or failure. Optional server-side job logging writes metadata to Supabase. The browser does not upload conversion files to Supabase.
 
-### Automatic Cleanup Services
-
-Two services run in the browser when any user has the app open:
-
-`**fileExpirationService**` (runs every 60 seconds):
-
-- Deletes files from Supabase Storage and DB where `created_at` is older than 1 minute
-- Ensures no files persist longer than necessary
-
-`**cleanupService**` (runs every 30 minutes):
-
-- Monitors storage usage against the 1GB limit
-- If usage > 60%: deletes files older than 1 day
-- If usage > 80%: aggressive cleanup (files older than 1 hour)
-- If usage > 90%: emergency cleanup triggered
+The dashboard can run optional cleanup timers for legacy Supabase files while an administrator is signed in. They stop when the dashboard closes. Cleanup processes up to 100 entries per batch and removes metadata only after the storage request succeeds.
 
 ### Manual Cleanup (Admin Dashboard)
 
@@ -514,7 +498,7 @@ The admin can trigger cleanup manually with three strategies:
 | Aggressive   | 1 hour                   |
 
 
-Emergency cleanup deletes everything older than 30 minutes.
+Emergency cleanup selects files older than 30 minutes.
 
 ---
 
@@ -525,14 +509,13 @@ Emergency cleanup deletes everything older than 30 minutes.
 
 | Variable                   | Required      | Description                                              |
 | -------------------------- | ------------- | -------------------------------------------------------- |
-| `VITE_SUPABASE_URL`        | Yes           | Supabase project URL                                     |
-| `VITE_SUPABASE_ANON_KEY`   | Yes           | Supabase anonymous API key                               |
+| `VITE_SUPABASE_URL`        | For admin and reports | Supabase project URL                                     |
+| `VITE_SUPABASE_ANON_KEY`   | For admin and reports | Supabase anonymous API key                               |
 | `VITE_LIBREOFFICE_API_URL` | For API tools | LibreOffice API base URL (e.g. `https://api.pdfghar.in`) |
 | `VITE_LIBREOFFICE_API_KEY` | For API tools | API authentication key                                   |
-| `VITE_ADMIN_PASSWORD`      | For admin     | Password to access `/admin` dashboard                    |
 
 
-> Client-side tools (Merge, Rotate, Watermark, Unlock) work without any environment variables. Supabase is required for the app to start. API tools require the LibreOffice API variables.
+> Browser tools require no credentials. API tools require the LibreOffice API variables. Supabase is optional for conversion.
 
 ### Backend (`libreoffice-api/.env`)
 
@@ -777,7 +760,7 @@ All errors return JSON:
 ### Infrastructure Security
 
 - Supabase Row-Level Security (RLS) enabled on all tables.
-- API keys are environment variables, never committed to git.
+- Frontend variables are public. The server verifies the Supabase administrator session for private metrics. Keep the service role key on the server.
 - Redis requires password authentication.
 - Docker containers run as non-root users.
 - Nginx handles SSL termination with automatic HTTP→HTTPS redirect.

@@ -4,8 +4,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { useEffect, lazy, Suspense } from "react";
-import { cleanupService } from "./lib/cleanupService";
-import { fileExpirationService } from "./lib/fileExpirationService";
 
 const Index = lazy(() => import("./pages/Index"));
 const PDFToJPG = lazy(() => import("./pages/PDFToJPG"));
@@ -41,16 +39,6 @@ function ScrollToTop() {
 }
 
 const App = () => {
-  useEffect(() => {
-    cleanupService.startAutoCleanup(30);
-    fileExpirationService.startExpirationCleanup(60);
-
-    return () => {
-      cleanupService.stopAutoCleanup();
-      fileExpirationService.stopExpirationCleanup();
-    };
-  }, []);
-
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

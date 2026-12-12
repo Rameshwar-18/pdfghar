@@ -1,13 +1,13 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
 import { Download, Upload, File as FileIcon, X, CheckCircle2 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+import { usePdfPreview } from "@/hooks/usePdfPreview";
+import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
+import { postFile } from "@/lib/libreofficeApi";
+import { downloadFile } from "@/lib/conversionUtils";
 
 type CompressionLevel = "extreme" | "recommended" | "less";
 
@@ -29,28 +29,20 @@ interface CompressionResult {
   savingsPercent: string;
 }
 
-const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
-
 const CompressPDF = () => {
   const [file, setFile] = useState<File | null>(null);
-  const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [level, setLevel] = useState<CompressionLevel>("recommended");
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<CompressionResult | null>(null);
   const { toast } = useToast();
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    if (acceptedFiles.length > 0) {
-      if (acceptedFiles[0].size > MAX_FILE_SIZE) {
-        toast({ title: "File too large", description: `Maximum file size is 25 MB. Your file is ${(acceptedFiles[0].size / 1024 / 1024).toFixed(1)} MB.`, variant: "destructive" });
-        return;
-      }
-      setFile(acceptedFiles[0]);
-    }
-  }, [toast]);
-
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop,
+    onDropAccepted: ([selected]) => {
+      setFile(selected);
+      setResult(null);
+    },
+    onDropRejected: onFilesRejected,
+    disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
     maxSize: MAX_FILE_SIZE,
     multiple: false,
@@ -59,69 +51,24 @@ const CompressPDF = () => {
     noKeyboard: true,
   });
 
-  useEffect(() => {
-    if (!file) { setThumbnail(null); setResult(null); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        const page = await pdf.getPage(1);
-        const viewport = page.getViewport({ scale: 0.5 });
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext("2d")!;
-        await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-        if (!cancelled) setThumbnail(canvas.toDataURL("image/png"));
-      } catch {
-        if (!cancelled) setThumbnail(null);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [file]);
+  const { thumbnails: [thumbnail], error: previewError } = usePdfPreview(file, 1, 0.5);
 
   const handleCompress = async () => {
     if (!file) return;
     setIsProcessing(true);
     try {
-      const apiUrl = import.meta.env.VITE_LIBREOFFICE_API_URL;
-      const apiKey = import.meta.env.VITE_LIBREOFFICE_API_KEY;
-      if (!apiUrl || !apiKey) throw new Error("LibreOffice API not configured");
-
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("level", level);
-
-      const response = await fetch(`${apiUrl}/compress-pdf`, {
-        method: "POST",
-        headers: { "x-api-key": apiKey },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ error: "Compression failed" }));
-        throw new Error(err.error || "Compression failed");
-      }
-
+      const response = await postFile("compress-pdf", file, { level });
       const originalSize = parseInt(response.headers.get("X-Original-Size") || "0", 10);
       const compressedSize = parseInt(response.headers.get("X-Compressed-Size") || "0", 10);
       const savings = response.headers.get("X-Savings-Percent") || "0";
 
       const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = response.headers.get("X-Original-Name") || "compressed.pdf";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadFile(blob, response.headers.get("X-Original-Name") || "compressed.pdf");
 
       setResult({ originalSize, compressedSize, savingsPercent: savings });
       toast({ title: "Compression complete!", description: `${formatSize(originalSize)} → ${formatSize(compressedSize)} (${savings}% saved)` });
-    } catch (error: any) {
-      toast({ title: "Compression failed", description: error?.message || "Please try again.", variant: "destructive" });
+    } catch (error) {
+      toast({ title: "Compression failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
@@ -142,6 +89,7 @@ const CompressPDF = () => {
       )}
 
       <input {...getInputProps()} />
+      {previewError && <p className="text-center text-destructive p-3" role="alert">{previewError}</p>}
 
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!file ? (
@@ -158,7 +106,7 @@ const CompressPDF = () => {
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center min-w-[280px] sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
                   Select PDF files
                 </button>
