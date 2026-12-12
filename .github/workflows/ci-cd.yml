@@ -121,7 +121,19 @@ jobs:
           grep -Fq 'Unknown conversion type' "$RUNNER_TEMP/result.json"
           truncate -s +1 "$RUNNER_TEMP/limit.pdf"
           test "$(check_limit)" = 413
+          truncate -s 0 "$RUNNER_TEMP/limit.pdf"
+          status=$(curl --resolve api.pdfghar.in:443:127.0.0.1 --cacert "$cert/fullchain.pem" \
+            -sS --max-time 30 -H "x-api-key: $API_KEY" -o "$RUNNER_TEMP/result.json" \
+            -w '%{http_code}' -F "file=@$RUNNER_TEMP/limit.pdf;type=application/pdf" \
+            https://api.pdfghar.in/compress-pdf)
+          test "$status" = 400
+          grep -Fq 'non-empty file' "$RUNNER_TEMP/result.json"
           docker compose exec -T -e API_KEY="$API_KEY" python-api python - < test_conversions.py
+
+      - name: Show service diagnostics if a Docker check fails
+        if: failure() && steps.changes.outputs.api == 'true'
+        working-directory: libreoffice-api
+        run: docker compose logs --tail 50 libreoffice-api python-api
 
   deploy:
     needs: ci

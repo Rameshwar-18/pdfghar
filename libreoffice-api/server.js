@@ -217,8 +217,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  // Busboy marks files truncated at equality, so allow the exact 25 MiB boundary.
-  limits: { fileSize: MAX_FILE_SIZE + 1, files: 1, fields: 3, parts: 5 },
+  limits: { fileSize: MAX_FILE_SIZE, files: 1, fields: 3, parts: 4, fieldNestingDepth: 0 },
   fileFilter: (req, file, cb) => {
     const allowedMimeTypes = [
       'application/pdf',
@@ -868,6 +867,11 @@ setInterval(() => {
 // Error handling
 app.use((err, req, res, next) => {
   if (req.uploadDirectory) cleanup(req.uploadDirectory);
+  if (res.headersSent) return next(err);
+  // Multipart parser errors can occur before Multer creates req.file.
+  if (/^(Malformed part header|Unexpected end of (form|file)|Multipart: Boundary not found)$/.test(err.message)) {
+    return res.status(400).json({ error: 'Incomplete upload. Select the file and try again.' });
+  }
   if (err instanceof multer.MulterError) {
     if (err.code === 'LIMIT_FILE_SIZE') {
       return res.status(413).json({ error: 'File too large. Maximum size is 25MB.' });
