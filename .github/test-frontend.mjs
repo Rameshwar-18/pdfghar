@@ -21,7 +21,7 @@ try {
     if (url.origin === baseURL || url.protocol === 'blob:') return route.continue();
     if (url.origin !== api) return route.abort();
     const headers = await request.allHeaders();
-    calls.push({ path: url.pathname, method: request.method,
+    calls.push({ path: url.pathname, method: request.method(),
       key: 'x-api-key' in headers, ticket: headers['x-conversion-ticket'] });
     if (url.pathname === '/conversion-ticket') {
       assert.deepEqual(request.postDataJSON(), { route: 'compress-pdf' });
