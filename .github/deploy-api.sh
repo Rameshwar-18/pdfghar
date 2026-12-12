@@ -13,6 +13,12 @@ live=$PWD
 exec 9>.pdfghar-deploy.lock
 flock -n 9 || { echo "Another deployment is in progress" >&2; exit 1; }
 
+# Keep disabled Supabase logging off even if the host .env contains dormant credentials.
+db_enabled=$(docker exec libreoffice-api node -e 'console.log(Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY))')
+if [[ "$db_enabled" != true ]]; then
+  export SUPABASE_URL='' SUPABASE_SERVICE_ROLE_KEY=''
+fi
+
 compose=(docker compose --env-file "$PWD/.env" -f "$PWD/docker-compose.yml")
 project=$("${compose[@]}" config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')
 candidate=(docker compose -p "$project" --env-file "$PWD/.env" -f "$src/docker-compose.yml")
@@ -45,9 +51,16 @@ activate() {
   curl -fsS --retry 8 --retry-delay 2 --retry-all-errors --max-time 10 \
     --resolve api.pdfghar.in:443:127.0.0.1 https://api.pdfghar.in/health |
     python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("status") != "ok")'
+  if [[ "$verifying_candidate" == true ]]; then
+    curl -fsS --max-time 10 --resolve api.pdfghar.in:443:127.0.0.1 \
+      -H 'Origin: https://pdfghar.in' -H 'Content-Type: application/json' \
+      -d '{"route":"convert/pdf-to-docx"}' https://api.pdfghar.in/conversion-ticket |
+      python3 -c 'import json,sys; sys.exit(not json.load(sys.stdin).get("ticket"))'
+  fi
 }
 
 rollback() {
+  verifying_candidate=false
   echo "Deployment failed. Restoring previous image tags." >&2
   while read -r id tag; do
     docker image tag "$id" "$tag"
@@ -59,6 +72,7 @@ rollback() {
   fi
 }
 
+verifying_candidate=true
 installing=false
 trap rollback EXIT
 "${candidate[@]}" build libreoffice-api python-api

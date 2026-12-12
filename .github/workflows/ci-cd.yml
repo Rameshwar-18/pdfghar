@@ -6,6 +6,12 @@ on:
   push:
     branches: [main, testing]
   workflow_dispatch:
+    inputs:
+      deploy_api:
+        description: Deploy the tested API to production over SSH
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -137,8 +143,9 @@ jobs:
     needs: ci
     if: >-
       github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      needs.ci.outputs.api == 'true' && vars.DEPLOY_ENABLED == 'true'
+      needs.ci.outputs.api == 'true' &&
+      ((github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.deploy_api))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     concurrency:
@@ -161,27 +168,34 @@ jobs:
       - name: Deploy tested API files over SSH
         shell: bash
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER || 'ubuntu' }}
-          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST || secrets.SERVER_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER || secrets.SERVER_USER || 'ubuntu' }}
+          SSH_PORT: ${{ secrets.SSH_PORT || secrets.SERVER_PORT || '22' }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY || secrets.SERVER_SSH_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
-          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/home/ubuntu' }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/home/ubuntu/pdfghar' }}
         run: |
           set -euo pipefail
-          : "${SSH_HOST:?Set SSH_HOST}" "${SSH_PRIVATE_KEY:?Set SSH_PRIVATE_KEY}" "${SSH_KNOWN_HOSTS:?Set SSH_KNOWN_HOSTS}"
+          : "${SSH_HOST:?Set SSH_HOST}" "${SSH_PRIVATE_KEY:?Set SSH_PRIVATE_KEY}"
           [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ && "$DEPLOY_PATH" != *..* ]] || exit 1
           umask 077
           keys=$(mktemp -d)
           trap 'rm -rf -- "$keys"' EXIT
           printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$keys/id"
-          printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > "$keys/known_hosts"
+          host_options=()
+          if [[ -n "$SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > "$keys/known_hosts"
+          else
+            # Public server identity verified through the existing trusted SSH connection.
+            echo 'pdfghar-production ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlHzDQPBEkxSjM1cmLdowAZ7yuciBkpedjglBPIXKvN' > "$keys/known_hosts"
+            host_options=(-o HostKeyAlias=pdfghar-production)
+          fi
           unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
 
           git archive "$GITHUB_SHA" -- .github/deploy-api.sh \
             libreoffice-api/{Dockerfile,package.json,package-lock.json,server.js,docker-compose.yml,nginx.conf} \
             libreoffice-api/python-service/{Dockerfile,requirements.txt,app.py} |
-            ssh -T -i "$keys/id" -p "$SSH_PORT" -l "$SSH_USER" \
+            ssh -T "${host_options[@]}" -i "$keys/id" -p "$SSH_PORT" -l "$SSH_USER" \
               -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
               -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
               -o UserKnownHostsFile="$keys/known_hosts" -- "$SSH_HOST" \

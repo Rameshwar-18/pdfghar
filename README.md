@@ -134,7 +134,7 @@ Output goes to `dist/`. The build uses code-splitting — each page is a separat
 
 [PDF Ghar CI/CD](.github/workflows/ci-cd.yml) runs lint, type checks, a frontend build, browser smoke tests, disposable PostgreSQL tests and API checks on pushes to `testing` and `main`, pull requests into `main`, and manual runs. API or workflow changes also start the Docker stack on the runner and convert a sample HTML file to PDF through HTTPS. Amplify still publishes the frontend.
 
-The SSH job updates an **existing** Docker Compose installation on Lightsail. It runs only after CI passes on `main`, for API or workflow changes or a manual run. Deployment starts disabled.
+The SSH job updates an **existing** Docker Compose installation on the API server. It runs only after CI passes on `main`, for API or workflow changes or a manual run. Automatic deployment starts disabled. Manual runs require the Deploy API checkbox.
 
 1. Verify the server already runs the `libreoffice-api` and `python-api` containers. The SSH user needs write access to the API files, Docker Compose v2 with `--wait`, Bash, Python 3, curl and flock. The API directory must contain `docker-compose.yml`, the other API files and a private `.env` with `REDIS_PASSWORD`. Keep the certificate for `api.pdfghar.in` under `/etc/letsencrypt/live/api.pdfghar.in/`.
 2. Add a dedicated deployment public key to the server user's `~/.ssh/authorized_keys`. The GitHub runner must be able to reach the SSH port. A key for the server to clone from GitHub handles the opposite direction.
@@ -142,13 +142,13 @@ The SSH job updates an **existing** Docker Compose installation on Lightsail. It
 
 | Secret | Value |
 | --- | --- |
-| `SSH_HOST` | Server DNS name or IP address without a URL scheme |
-| `SSH_PRIVATE_KEY` | Complete matching private key with line breaks, usable without an interactive passphrase |
-| `SSH_KNOWN_HOSTS` | Verified OpenSSH known_hosts entry for the same host and port |
-| `SSH_USER` | Optional, defaults to `ubuntu` |
-| `SSH_PORT` | Optional, defaults to `22` |
+| `SSH_HOST` or `SERVER_HOST` | Server DNS name or IP address without a URL scheme |
+| `SSH_PRIVATE_KEY` or `SERVER_SSH_KEY` | Complete matching private key with line breaks, usable without an interactive passphrase |
+| `SSH_KNOWN_HOSTS` | Optional verified OpenSSH known_hosts override. The default pins the production Ed25519 host key. |
+| `SSH_USER` or `SERVER_USER` | Optional, defaults to `ubuntu` |
+| `SSH_PORT` or `SERVER_PORT` | Optional, defaults to `22` |
 
-For example, when connecting to `api.pdfghar.in` on port 22, get the host entry from the **trusted Lightsail console** on that server.
+For example, when connecting to `api.pdfghar.in` on port 22, get the host entry from the **trusted server console** on that server.
 
 ```bash
 awk '{print "api.pdfghar.in " $1 " " $2}' /etc/ssh/ssh_host_ed25519_key.pub
@@ -156,8 +156,8 @@ awk '{print "api.pdfghar.in " $1 " " $2}' /etc/ssh/ssh_host_ed25519_key.pub
 
 Use the exact `SSH_HOST` value instead of the example hostname. For a custom port, use `[hostname]:port` as the first field.
 
-4. In the **Variables** tab, set `DEPLOY_PATH` if the Compose directory differs from `/home/ubuntu`. Set the repository variable `DEPLOY_ENABLED` to `true` only when ready to deploy.
-5. Open **Actions → PDF Ghar CI/CD → Run workflow**, select `main` and run it. Check the deploy job and `https://api.pdfghar.in/health`. Set `DEPLOY_ENABLED` to `false` to pause future deployments.
+4. In the **Variables** tab, set `DEPLOY_PATH` if the Compose directory differs from `/home/ubuntu/pdfghar`. Only set `DEPLOY_ENABLED` to `true` for automatic deployment of API changes on pushes to `main`.
+5. Open **Actions → PDF Ghar CI/CD → Run workflow**, select `main`, check **Deploy the tested API to production over SSH** and run it. Leaving the box unchecked runs tests only. Check the deploy job and `https://api.pdfghar.in/health`. Set `DEPLOY_ENABLED` to `false` to pause future deployments.
 
 The job transfers only the listed API files and [deployment script](.github/deploy-api.sh). It builds in a temporary directory, retains server credentials and volumes, and recreates Nginx after the API containers become healthy. Expect a brief interruption. If activation or the HTTPS check fails, it attempts to restore the previous files and image tags.
 

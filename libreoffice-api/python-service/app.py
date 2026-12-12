@@ -7,7 +7,9 @@ import logging
 
 # PDF conversion libraries
 try:
+    import fitz
     from pdf2docx import Converter
+    from pdf2docx.image.ImagesExtractor import ImagesExtractor
     PDF2DOCX_AVAILABLE = True
 except ImportError:
     PDF2DOCX_AVAILABLE = False
@@ -28,6 +30,21 @@ try:
     PDF2PPTX_AVAILABLE = True
 except ImportError:
     PDF2PPTX_AVAILABLE = False
+
+if PDF2DOCX_AVAILABLE:
+    # pdf2docx 0.5.8 checks the PDF color-space name for "CMYK". ICCBased
+    # and indexed images can also decode to four channels, invalid for PNG.
+    # Install once at startup so concurrent requests never swap handlers.
+    _recover_image = ImagesExtractor._recover_pixmap
+
+    def _recover_png_compatible_image(doc, item):
+        pixmap = _recover_image(doc, item)
+        if pixmap.colorspace and pixmap.colorspace.n > 3:
+            return fitz.Pixmap(fitz.csRGB, pixmap)
+        return pixmap
+
+    ImagesExtractor._recover_pixmap = staticmethod(_recover_png_compatible_image)
+
 
 app = Flask(__name__)
 

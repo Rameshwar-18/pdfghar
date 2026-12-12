@@ -613,15 +613,29 @@ This starts all 4 services. The API is available at `http://localhost:80`.
    # Create .env with REDIS_PASSWORD and ALLOWED_ORIGINS
    docker compose up -d
   ```
-5. **SSL with Let's Encrypt:**
+5. **Renew the existing API certificate** while the Nginx container is running. Keep ports 80 and 443 reachable. Run these commands on the API host. They assume the existing Certbot certificate is named `api.pdfghar.in`.
   ```bash
-   sudo apt install -y certbot
-   docker compose down
-   sudo certbot certonly --standalone -d api.pdfghar.in
-   # Update nginx.conf with SSL configuration
-   docker compose up -d
+   sudo certbot certificates
+   sudo certbot certonly --webroot -w /var/www/html --cert-name api.pdfghar.in -d api.pdfghar.in &&
+     sudo docker exec nginx-proxy nginx -t &&
+     sudo docker exec nginx-proxy nginx -s reload
+   curl -fsS https://api.pdfghar.in/health
+   curl -fsS -o /dev/null -w 'Ticket HTTP %{http_code}\n' \
+     -H 'Origin: https://pdfghar.in' -H 'Content-Type: application/json' \
+     -d '{"route":"convert/pdf-to-docx"}' https://api.pdfghar.in/conversion-ticket
   ```
-6. **Auto-renewal** — Add cron job to renew certificate every 2 months.
+   The ticket check should return HTTP 200. A 401 or 404 can indicate an outdated backend. Check the deployed API version before retrying an upload.
+6. **Automatic renewal** on hosts using the Ubuntu apt package for Certbot. Install a deploy hook to reload Nginx when the certificate changes, then test renewal.
+  ```bash
+   sudo install -d /etc/letsencrypt/renewal-hooks/deploy
+   printf '%s\n' '#!/bin/sh' 'set -e' \
+     '[ "$RENEWED_LINEAGE" = /etc/letsencrypt/live/api.pdfghar.in ] || exit 0' \
+     'docker exec nginx-proxy nginx -t' 'docker exec nginx-proxy nginx -s reload' |
+     sudo tee /etc/letsencrypt/renewal-hooks/deploy/pdfghar-nginx >/dev/null
+   sudo chmod 755 /etc/letsencrypt/renewal-hooks/deploy/pdfghar-nginx
+   sudo systemctl enable --now certbot.timer
+   sudo certbot renew --cert-name api.pdfghar.in --dry-run
+  ```
 
 ### DNS — AWS Route 53
 

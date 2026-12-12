@@ -99,6 +99,20 @@ class ConversionTests(unittest.TestCase):
         with fitz.open(stream=body, filetype="pdf") as pdf:
             self.assertEqual(len(pdf), 3)
 
+    def test_docx_with_indirect_cmyk_image(self):
+        # Exercise the installed Python service's image path without depending
+        # on any client document or embedded ICC profile.
+        from app import ImagesExtractor
+        with fitz.open() as doc:
+            page = doc.new_page()
+            image = fitz.Pixmap(fitz.csCMYK, 8, 8, bytes([0, 255, 0, 0]) * 64, False)
+            page.insert_image(fitz.Rect(10, 10, 90, 90), pixmap=image)
+            item = list(page.get_images()[0])
+            item[5] = "ICCBased"
+            recovered = ImagesExtractor._recover_pixmap(doc, item)
+            self.assertEqual(recovered.colorspace.n, 3)
+            self.assertTrue(recovered.tobytes().startswith(b"\x89PNG"))
+
     def test_office_exports(self):
         body, _ = self.post("convert/pdf-to-xlsx")
         workbook = load_workbook(BytesIO(body))
