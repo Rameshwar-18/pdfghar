@@ -2,7 +2,7 @@ import { useState, useCallback } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
 import { Download, Upload, File as FileIcon, X } from "lucide-react";
-import { useDropzone } from "react-dropzone";
+import { useDropzone, type Accept } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { convertJPGToPDF, convertPDFToJPG, downloadFile, downloadMultipleFiles } from "@/lib/conversionUtils";
 import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
@@ -34,7 +34,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
     return format;
   };
 
-  const getFileTypesMap = () => {
+  const getFileTypesMap = (): Accept => {
     const accept = getAcceptTypes(inputFormat);
     if (accept.includes('application/pdf')) return { 'application/pdf': ['.pdf'] };
     if (accept.includes('.docx')) return { 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'], 'application/msword': ['.doc'] };

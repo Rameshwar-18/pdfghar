@@ -1,7 +1,7 @@
 import { Header } from "@/components/Header";
 import { Hero } from "@/components/Hero";
 import { ToolCard } from "@/components/ToolCard";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useState } from "react";
 import {
   FileImage, FileType, Image, FileText, Lock, Shrink,
@@ -52,6 +52,11 @@ const Index = () => {
       {/* Category Tabs + Tools Grid */}
       <section id="tools" className="pb-16 md:pb-20">
         <div className="container mx-auto px-4">
+          {query && (
+            <p className="mb-4 text-center break-words">
+              {filteredTools.length ? "Results" : "No tools found"} for “{query}” · <Link className="text-primary underline" to="/">Show all tools</Link>
+            </p>
+          )}
           {/* Category pills */}
           <div className="flex flex-wrap justify-center gap-2.5 mb-8">
             {categories.map((cat) => (
@@ -118,7 +123,7 @@ const Index = () => {
           <div className="grid grid-cols-1 md:grid-cols-6 gap-10 mb-12">
             <div className="md:col-span-2 flex flex-col items-center">
               <Link to="/" className="flex justify-center mb-4 w-full">
-                <img src="/Logo.png" alt="Pdf Ghar Logo" className="h-32 w-auto object-contain" />
+                <img src="/Logo.jpg" alt="Pdf Ghar Logo" className="h-32 w-auto object-contain" />
               </Link>
               <p className="text-sm text-gray-400 leading-relaxed max-w-xs text-center">
                 Your number one web app for editing PDFs with ease. Enjoy all the tools you need to work efficiently with your digital documents.

@@ -1,7 +1,15 @@
-// LibreOffice API client — calls your self-hosted conversion server on AWS Lightsail
-
-const API_URL = (import.meta.env.VITE_LIBREOFFICE_API_URL || '').trim().replace(/\/+$/, '');
-const API_KEY = import.meta.env.VITE_LIBREOFFICE_API_KEY;
+// Both the document and the private admin session must go to a secure endpoint.
+export function getApiBaseUrl() {
+  const configured = (import.meta.env.VITE_LIBREOFFICE_API_URL || '').trim();
+  if (!configured) throw new Error('The conversion server is not configured.');
+  const url = new URL(configured, window.location.origin);
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if ((url.protocol !== 'https:' && !(loopback && url.protocol === 'http:')) ||
+      url.username || url.password || url.search || url.hash) {
+    throw new Error('The conversion server needs a secure URL without credentials.');
+  }
+  return url.href.replace(/\/+$/, '');
+}
 
 export type ConversionType =
   | 'docx-to-pdf'
@@ -16,34 +24,42 @@ export type ConversionType =
   | 'pdf-to-pptx'
   | 'pdf-to-pdfa';
 
-export async function postFile(route: string, file: File, fields: Record<string, string> = {}) {
-  if (!API_URL) {
-    throw new Error('VITE_LIBREOFFICE_API_URL is not configured');
-  }
-  if (!API_KEY) {
-    throw new Error('VITE_LIBREOFFICE_API_KEY is not configured');
+async function checked(response: Response) {
+  if (response.ok) return response;
+  const message = response.status === 413 ? 'Maximum file size is 25 MB.' :
+    response.status === 429 ? 'Too many conversions. Try again later.' :
+    `Conversion failed (${response.status})`;
+  const data = await response.json().catch(() => null);
+  throw new Error(typeof data?.error === 'string' ? data.error : message);
+}
+
+type UploadRoute = `convert/${ConversionType}` | 'compress-pdf' | 'split-pdf';
+
+export async function postFile(route: UploadRoute, file: File, fields: Record<string, string> = {}) {
+  const base = getApiBaseUrl();
+  // One ticket per operation, kept in memory only. Never follow redirects with a document.
+  const options = { method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store' } as const;
+  const grant = await checked(await fetch(`${base}/conversion-ticket`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ route }),
+    signal: AbortSignal.timeout(15000),
+  }));
+  const data = await grant.json().catch(() => null);
+  if (typeof data?.ticket !== 'string' || !/^[a-f0-9]{64}$/.test(data.ticket)) {
+    throw new Error('The conversion server did not issue a valid upload ticket.');
   }
 
   const body = new FormData();
   body.append('file', file);
   for (const [key, value] of Object.entries(fields)) body.append(key, value);
-  const response = await fetch(`${API_URL}/${route}`, {
-    method: 'POST', headers: { 'x-api-key': API_KEY }, body,
-  });
-
-  if (!response.ok) {
-    let errorMessage = response.status === 413 ? 'Maximum file size is 25 MB.' : `Conversion failed (${response.status})`;
-    try {
-      const errorData = await response.json();
-      errorMessage = errorData.error || errorMessage;
-    } catch {
-      // response wasn't JSON
-    }
-    throw new Error(errorMessage);
-  }
-
-  if (response.headers.get('Content-Type')?.includes('text/html')) {
-    throw new Error('The conversion server returned a web page. Check the API URL.');
+  const response = await checked(await fetch(`${base}/${route}`, {
+    ...options, headers: { 'X-Conversion-Ticket': data.ticket }, body,
+    signal: AbortSignal.timeout(330000),
+  }));
+  if (response.status !== 200 || response.headers.get('Content-Length') === '0' ||
+      /text\/html|application\/json/i.test(response.headers.get('Content-Type') || '')) {
+    throw new Error('The conversion server did not return a document.');
   }
   return response;
 }

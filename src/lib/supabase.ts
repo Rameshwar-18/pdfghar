@@ -18,6 +18,13 @@ function configureDatabase() {
 
 export const supabase = configureDatabase()
 
+// Keep the public tools usable without database settings. Admin-only services
+// resolve this client when called, after the sign-in gate.
+export function requireSupabase() {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  return supabase
+}
+
 export interface JobFile {
   name?: string
   size?: number

@@ -101,7 +101,7 @@ const WatermarkPDF = () => {
     setColor({ r, g, b, hex });
   };
 
-  const getWatermarkPreviewStyle = (thumbIdx: number) => {
+  const getWatermarkPreviewStyle = () => {
     if (!text.trim()) return null;
     const posMap: Record<Position, string> = {
       "top-left": "top-2 left-2",
@@ -199,7 +199,7 @@ const WatermarkPDF = () => {
                       {/* Watermark preview overlay */}
                       {text.trim() && !mosaic && (
                         <div
-                          className={`absolute ${getWatermarkPreviewStyle(idx)} pointer-events-none`}
+                          className={`absolute ${getWatermarkPreviewStyle()} pointer-events-none`}
                           style={{
                             color: color.hex,
                             opacity: opacity,
@@ -207,7 +207,7 @@ const WatermarkPDF = () => {
                             fontFamily: fontFamily === "times" ? "Times New Roman" : fontFamily === "courier" ? "Courier New" : "Arial",
                             fontWeight: bold ? "bold" : "normal",
                             fontStyle: italic ? "italic" : "normal",
-                            transform: `${getWatermarkPreviewStyle(idx)?.includes("translate") ? "" : ""}rotate(${rotation}deg)`,
+                            rotate: `${-rotation}deg`,
                             whiteSpace: "nowrap",
                             maxWidth: "90%",
                             overflow: "hidden",
@@ -227,7 +227,7 @@ const WatermarkPDF = () => {
                               fontFamily: fontFamily === "times" ? "Times New Roman" : fontFamily === "courier" ? "Courier New" : "Arial",
                               fontWeight: bold ? "bold" : "normal",
                               fontStyle: italic ? "italic" : "normal",
-                              transform: `rotate(${rotation}deg)`,
+                              transform: `rotate(${-rotation}deg)`,
                               transformOrigin: "center center",
                               position: "absolute", top: "-25%", left: "-25%",
                             }}

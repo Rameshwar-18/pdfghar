@@ -151,7 +151,7 @@ The application is a single-page app (SPA) built with React and deployed on AWS 
 ```
 pdf-ghar/
 ├── public/                          # Static assets
-│   ├── Logo.png                     # App logo (favicon, OG image)
+│   ├── Logo.jpg                     # App logo (favicon, OG image)
 │   ├── brand-logo.png               # Header logo
 │   ├── robots.txt                   # SEO crawl directives
 │   └── sitemap.xml                  # XML sitemap for search engines

@@ -1,4 +1,5 @@
 const express = require('express');
+const { randomBytes, timingSafeEqual } = require('node:crypto');
 const multer = require('multer');
 const cors = require('cors');
 const { execFile } = require('child_process');
@@ -15,11 +16,16 @@ const { Queue, Worker, QueueEvents } = require('bullmq');
 const IORedis = require('ioredis');
 
 const app = express();
-// Behind nginx reverse proxy in Docker/Lightsail
-app.set('trust proxy', 1);
+app.disable('x-powered-by');
+// Compose exposes only Nginx. Standalone HTTP must not trust a caller's forwarded IP.
+if (process.env.TRUST_NGINX === 'true') app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
-const API_KEY = process.env.API_KEY;
-const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS || 'https://pdfghar.in,https://www.pdfghar.in,http://localhost:8080';
+// The legacy API_KEY was distributed in static bundles. It is never accepted.
+const serverKey = process.env.SERVER_API_KEY || '';
+if (serverKey && (Buffer.byteLength(serverKey) < 32 || serverKey === process.env.API_KEY)) {
+  throw new Error('Use a fresh random SERVER_API_KEY of at least 32 bytes or leave it unset');
+}
+const ALLOWED_ORIGINS = process.env.ALLOWED_ORIGINS || 'https://pdfghar.in,https://www.pdfghar.in';
 const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
 const PYTHON_API_URL = process.env.PYTHON_API_URL || 'http://python-api:3001';
 const SUPABASE_URL = process.env.SUPABASE_URL;
@@ -32,9 +38,8 @@ if (!Number.isSafeInteger(QUEUE_CONCURRENCY) || QUEUE_CONCURRENCY < 1) {
 const GLOBAL_RATE_LIMIT_MAX = Number(process.env.GLOBAL_RATE_LIMIT_MAX || 500);
 const HEAVY_RATE_LIMIT_MAX = Number(process.env.HEAVY_RATE_LIMIT_MAX || 80);
 
-if (!API_KEY) {
-  console.error('API_KEY environment variable is required');
-  process.exit(1);
+if (![GLOBAL_RATE_LIMIT_MAX, HEAVY_RATE_LIMIT_MAX].every(n => Number.isSafeInteger(n) && n > 0)) {
+  throw new Error('Rate limits must be positive integers');
 }
 
 // The same worker functions serve both BullMQ and standalone installations.
@@ -92,6 +97,7 @@ function getRedisConnection() {
   if (!REDIS_URL) return null;
   try {
     const redis = new IORedis(REDIS_URL, {
+      ...(process.env.REDIS_PASSWORD ? { password: process.env.REDIS_PASSWORD } : {}),
       maxRetriesPerRequest: null,
       enableReadyCheck: true,
     });
@@ -145,27 +151,39 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
   console.warn('Supabase URL or service role key not set; conversion jobs will not be logged to Supabase');
 }
 
-// CORS setup
-const parsedAllowedOrigins = ALLOWED_ORIGINS === '*'
-  ? '*'
-  : ALLOWED_ORIGINS
-      .split(',')
-      .map((o) => o.trim())
-      .filter(Boolean);
+const parsedAllowedOrigins = ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean);
+for (const origin of parsedAllowedOrigins) {
+  const url = new URL(origin);
+  if (url.origin !== origin || (url.protocol !== 'https:' &&
+      !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)))) {
+    throw new Error('Use exact HTTPS origins or explicit loopback origins for development');
+  }
+}
+app.use((req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Referrer-Policy', 'no-referrer');
+  res.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+  res.vary('Origin');
+  if (req.get('Origin') !== undefined && !parsedAllowedOrigins.includes(req.get('Origin'))) {
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
+  next();
+});
 
 app.use(cors({
   origin: parsedAllowedOrigins,
   methods: ['GET', 'POST', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'x-api-key', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'X-Conversion-Ticket', 'Authorization'],
   exposedHeaders: ['X-Original-Name', 'X-Original-Size', 'X-Compressed-Size', 'X-Savings-Percent', 'Content-Disposition'],
 }));
 
 // Global rate limiting (lighter): applies to all API traffic
 const globalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: Number.isFinite(GLOBAL_RATE_LIMIT_MAX) ? GLOBAL_RATE_LIMIT_MAX : 500,
+  max: GLOBAL_RATE_LIMIT_MAX,
   // Do not rate-limit CORS preflight or health checks (admin polls these frequently)
-  skip: (req) => req.method === 'OPTIONS' || req.path === '/health' || req.path === '/admin/health',
+  skip: (req) => req.method === 'OPTIONS' || req.path === '/health',
   message: { error: 'Too many requests, please try again later.' }
 });
 app.use(globalLimiter);
@@ -173,22 +191,60 @@ app.use(globalLimiter);
 // Heavy-operation limiter (stricter): conversion/compression/split routes only
 const heavyOpsLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: Number.isFinite(HEAVY_RATE_LIMIT_MAX) ? HEAVY_RATE_LIMIT_MAX : 80,
+  max: HEAVY_RATE_LIMIT_MAX,
   skip: (req) => req.method === 'OPTIONS',
   message: { error: 'Too many conversion requests, please try again later.' }
 });
 app.use(['/convert', '/compress-pdf', '/split-pdf'], heavyOpsLimiter);
 
-// API key middleware
-const authenticateApiKey = (req, res, next) => {
-  if (req.path === '/health') return next();
-  const apiKey = req.headers['x-api-key'];
-  if (!apiKey || apiKey !== API_KEY) {
-    return res.status(401).json({ error: 'Invalid or missing API key' });
+// Conversion tools are anonymous. Origin limits browser access, not automated clients.
+// Bound the in-memory grants for this single Node process and limit issuance separately.
+const tickets = new Map();
+const ticketLifetime = 120000;
+function pruneTickets() {
+  const now = Date.now();
+  for (const [id, ticket] of tickets) {
+    if (ticket.expires <= now) tickets.delete(id);
   }
+}
+setInterval(pruneTickets, 30000).unref();
+
+app.post('/conversion-ticket', rateLimit({
+  windowMs: 15 * 60 * 1000, max: HEAVY_RATE_LIMIT_MAX,
+  message: { error: 'Too many conversion requests, please try again later.' }
+}), express.json({ limit: '1kb', inflate: false }), (req, res) => {
+  const origin = req.get('Origin');
+  if (!origin) return res.status(403).json({ error: 'Site origin required' });
+  const route = req.body?.route;
+  if (typeof route !== 'string' || !(['compress-pdf', 'split-pdf'].includes(route) ||
+      (route.startsWith('convert/') && Object.hasOwn(conversionMap, route.slice(8))))) {
+    return res.status(400).json({ error: 'Unknown conversion route' });
+  }
+  if (tickets.size >= 4096) {
+    pruneTickets();
+    if (tickets.size >= 4096) return res.status(503).json({ error: 'Server busy. Try again shortly.' });
+  }
+  const ticket = randomBytes(32).toString('hex');
+  tickets.set(ticket, { origin, ip: req.ip, path: '/' + route, expires: Date.now() + ticketLifetime });
+  res.json({ ticket });
+});
+
+function authorizeConversion(req, res, next) {
+  const origin = req.get('Origin');
+  const supplied = req.get('x-api-key');
+  // Optional non-browser integrations use an independent, server-only credential.
+  if (!origin && serverKey && supplied && Buffer.byteLength(supplied) === Buffer.byteLength(serverKey)
+      && timingSafeEqual(Buffer.from(supplied), Buffer.from(serverKey))) return next();
+  const id = req.get('X-Conversion-Ticket');
+  const grant = tickets.get(id);
+  if (!grant || supplied || grant.origin !== origin || grant.ip !== req.ip ||
+      grant.path !== req.path || grant.expires <= Date.now()) {
+    return res.status(401).json({ error: 'Missing or expired conversion ticket. Please try again.' });
+  }
+  // Synchronous check and consumption before Multer writes even one byte.
+  tickets.delete(id);
   next();
-};
-app.use(authenticateApiKey);
+}
 
 // Temp upload directory
 const uploadDir = '/tmp/uploads';
@@ -217,7 +273,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: MAX_FILE_SIZE, files: 1, fields: 3, parts: 4, fieldNestingDepth: 0 },
+  limits: { fileSize: MAX_FILE_SIZE, files: 1, fields: 3, fieldNameSize: 64, fieldSize: 256 * 1024, parts: 4, fieldNestingDepth: 0 },
   fileFilter: (req, file, cb) => {
     const allowedMimeTypes = [
       'application/pdf',
@@ -337,7 +393,7 @@ app.get('/health', (req, res) => {
 // Admin health - aggregate health for Lightsail services
 // This is used by the frontend admin dashboard
 app.get('/admin/health', async (req, res) => {
-  // The frontend's API key is shared by all visitors. Verify the admin session separately.
+  // Only a verified Supabase admin session can access private metrics.
   const token = req.get('Authorization')?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) return res.status(401).json({ error: 'Admin sign-in required' });
   if (!supabase) return res.status(503).json({ error: 'Server-side Supabase is not configured' });
@@ -741,7 +797,9 @@ async function sendJob(req, res, options) {
   const userProfile = `/tmp/lo-profile-${jobId}`;
   const originalName = path.parse(req.file.filename).name;
   const expectsPdf = options.kind !== 'convert' || options.conversion.fromPdf || options.conversion.pdfa;
-  if (!req.file.size || (expectsPdf && !/\.pdf$/i.test(req.file.filename))) {
+  const extension = path.extname(req.file.filename).toLowerCase();
+  const expected = expectsPdf ? '.pdf' : '.' + options.conversionType.split('-')[0];
+  if (!req.file.size || (extension !== expected && !(expected === '.html' && extension === '.htm'))) {
     cleanup(inputDir);
     return res.status(400).json({ error: 'Upload a non-empty file in the required format.' });
   }
@@ -797,7 +855,7 @@ async function sendJob(req, res, options) {
   }
 }
 
-app.post('/compress-pdf', upload.single('file'), (req, res) => {
+app.post('/compress-pdf', authorizeConversion, upload.single('file'), (req, res) => {
   const level = req.body?.level || req.query.level || 'recommended';
   if (!['extreme', 'recommended', 'less'].includes(level)) {
     if (req.file) cleanup(path.dirname(req.file.path));
@@ -806,7 +864,7 @@ app.post('/compress-pdf', upload.single('file'), (req, res) => {
   return sendJob(req, res, { kind: 'compress', conversionType: 'compress-pdf', level });
 });
 
-app.post('/split-pdf', upload.single('file'), (req, res) => {
+app.post('/split-pdf', authorizeConversion, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   let ranges;
   try {
@@ -825,7 +883,7 @@ app.post('/split-pdf', upload.single('file'), (req, res) => {
   });
 });
 
-app.post('/convert/:type', upload.single('file'), (req, res) => {
+app.post('/convert/:type', authorizeConversion, upload.single('file'), (req, res) => {
   const conversionType = req.params.type;
   if (!Object.hasOwn(conversionMap, conversionType)) {
     if (req.file) cleanup(path.dirname(req.file.path));
@@ -867,6 +925,10 @@ setInterval(() => {
 // Error handling
 app.use((err, req, res, next) => {
   if (req.uploadDirectory) cleanup(req.uploadDirectory);
+  if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request too large' });
+  if (err.type === 'entity.parse.failed' || err.type === 'encoding.unsupported' || err.type === 'charset.unsupported') {
+    return res.status(400).json({ error: 'Invalid request format' });
+  }
   if (res.headersSent) return next(err);
   // Multipart parser errors can occur before Multer creates req.file.
   if (/^(Malformed part header|Unexpected end of (form|file)|Multipart: Boundary not found)$/.test(err.message)) {

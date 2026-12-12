@@ -78,9 +78,7 @@ export async function compressPDF(file: File): Promise<void> {
   // For images: iterate embedded images and reduce quality where possible
   const pdfBytes = await doc.save({ useObjectStreams: true });
 
-  const originalSize = file.size;
-  const newSize = pdfBytes.length;
-  const savings = Math.max(0, Math.round((1 - newSize / originalSize) * 100));
+  if (pdfBytes.length >= file.size) return downloadFile(file, file.name);
 
   const name = file.name.replace(/\.pdf$/i, '') + '_compressed.pdf';
   downloadPdfBytes(pdfBytes, name);

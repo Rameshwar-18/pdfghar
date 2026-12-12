@@ -18,7 +18,7 @@ export const ToolCard = ({ title, description, icon: Icon, to, color }: ToolCard
 
         <div
           className="w-12 h-12 rounded-lg flex items-center justify-center mb-3"
-          style={{ backgroundColor: color + '12', color: color }}
+          style={{ backgroundColor: `color-mix(in srgb, ${color} 9%, transparent)`, color }}
         >
           <Icon className="h-6 w-6" strokeWidth={1.8} />
         </div>

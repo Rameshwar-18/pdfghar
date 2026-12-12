@@ -137,7 +137,7 @@ const About = () => {
         <div className="container mx-auto px-4 text-center">
           <div className="max-w-2xl mx-auto">
             <img
-              src="/Logo.png"
+              src="/Logo.jpg"
               alt="Pdf Ghar Logo"
               className="h-44 w-auto object-contain mx-auto mb-6"
             />

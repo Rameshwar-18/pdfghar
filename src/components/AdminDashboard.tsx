@@ -1,3 +1,4 @@
+import { getApiBaseUrl } from '@/lib/libreofficeApi';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Database, 
@@ -23,7 +24,6 @@ import {
   AlertTriangle,
   Monitor,
   Bell,
-  ChevronDown,
   X,
   Plus,
   Timer
@@ -32,7 +32,7 @@ import { databaseService, ConversionJob, FileMetadata } from '@/lib/databaseServ
 import { cleanupService } from '@/lib/cleanupService';
 import { fileExpirationService } from '@/lib/fileExpirationService';
 import { FileExpirationTest } from './FileExpirationTest';
-import { supabase } from '@/lib/supabase';
+import { requireSupabase } from '@/lib/supabase';
 
 type AdminTab = 'overview' | 'issues' | 'lightsail' | 'jobs' | 'files' | 'settings';
 
@@ -71,11 +71,16 @@ function canDownload(job: ConversionJob) {
 async function deleteJobFiles(job: ConversionJob) {
   const paths = storedPaths(job);
   if (!paths.length) return;
-  const { error } = await supabase.storage.from('pdf-files').remove(paths);
+  const { error } = await requireSupabase().storage.from('pdf-files').remove(paths);
   if (error) throw error;
 }
 
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Request failed";
+}
+
 export const AdminDashboard = () => {
+  const supabase = requireSupabase();
   const [jobs, setJobs] = useState<ConversionJob[]>([]);
   const [recentFiles, setRecentFiles] = useState<FileMetadata[]>([]);
   const [jobStats, setJobStats] = useState({
@@ -133,8 +138,8 @@ export const AdminDashboard = () => {
   const [showJobModal, setShowJobModal] = useState(false);
   const [selectedFile, setSelectedFile] = useState<FileMetadata | null>(null);
   const [showFileModal, setShowFileModal] = useState(false);
-  const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
-  const [selectedJobs, setSelectedJobs] = useState<string[]>([]);
+  const [fileSelection, setSelectedFiles] = useState<string[]>([]);
+  const [jobSelection, setSelectedJobs] = useState<string[]>([]);
   const [reportedIssues, setReportedIssues] = useState<ReportedIssue[]>([]);
   const [databaseHealth, setDatabaseHealth] = useState({
     connected: true,
@@ -143,8 +148,6 @@ export const AdminDashboard = () => {
   });
 
   // API base URL & key (for Lightsail health checks)
-  const apiBaseUrl = (import.meta.env.VITE_LIBREOFFICE_API_URL || '').trim().replace(/\/+$/, '');
-  const apiKey = import.meta.env.VITE_LIBREOFFICE_API_KEY || '';
 
   const [apiHealth, setApiHealth] = useState<{
     loading: boolean;
@@ -198,7 +201,7 @@ export const AdminDashboard = () => {
     setShowNotifications(savedShowNotifications);
   }, []);
 
-  const loadReportedIssues = async () => {
+  const loadReportedIssues = useCallback(async () => {
     const { data, error } = await supabase
       .from('reported_issues')
       .select('*')
@@ -220,7 +223,7 @@ export const AdminDashboard = () => {
     );
 
     setReportedIssues(issuesWithUrls);
-  };
+  }, [supabase]);
 
   useEffect(() => {
     loadReportedIssues();
@@ -244,30 +247,19 @@ export const AdminDashboard = () => {
       window.removeEventListener('reported-issues-updated', refreshIssues);
       supabase.removeChannel(issuesChannel);
     };
-  }, []);
+  }, [loadReportedIssues, supabase]);
 
   // Load API health on mount
   const fetchApiHealth = useCallback(async () => {
-    if (!apiBaseUrl) {
-      setApiHealth((prev) => ({
-        ...prev,
-        error: 'API URL is not configured (VITE_LIBREOFFICE_API_URL)',
-        lastChecked: new Date().toISOString(),
-      }));
-      return;
-    }
-
     setApiHealth((prev) => ({ ...prev, loading: true, error: null }));
 
     try {
-      const target = new URL(apiBaseUrl, window.location.origin);
-      if (target.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(target.hostname)) {
-        throw new Error('Private server metrics require HTTPS.');
-      }
+      const apiBaseUrl = getApiBaseUrl();
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) throw new Error('Sign in again to check server health.');
       const response = await fetch(`${apiBaseUrl}/admin/health`, {
-        headers: { 'x-api-key': apiKey, Authorization: `Bearer ${session.access_token}` },
+        cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000),
+        headers: { Authorization: `Bearer ${session.access_token}` },
       });
 
       const data = await response.json().catch(() => ({}));
@@ -317,7 +309,7 @@ export const AdminDashboard = () => {
         lastError: error instanceof Error ? error.message : 'Failed to load API health',
       }));
     }
-  }, [apiBaseUrl, apiKey]);
+  }, [supabase]);
 
   useEffect(() => { void fetchApiHealth(); }, [fetchApiHealth]);
 
@@ -429,7 +421,7 @@ export const AdminDashboard = () => {
       });
       return false;
     }
-  }, []);
+  }, [supabase]);
 
   const loadDashboardData = useCallback(async () => {
     try {
@@ -567,6 +559,15 @@ export const AdminDashboard = () => {
   const deleteReportedIssue = async (issueId: string) => {
     const issueToDelete = reportedIssues.find((issue) => issue.id === issueId);
 
+    if (!issueToDelete || !confirm("Delete this report and its attached screenshot?")) return;
+    if (issueToDelete.image_path) {
+      const { error } = await supabase.storage.from('issue-images').remove([issueToDelete.image_path]);
+      if (error) {
+        alert("Could not remove the screenshot. The report was kept for retry.");
+        return;
+      }
+    }
+
     const { error } = await supabase
       .from('reported_issues')
       .delete()
@@ -574,10 +575,6 @@ export const AdminDashboard = () => {
     if (error) {
       alert(`Failed to delete issue: ${error.message}`);
       return;
-    }
-
-    if (issueToDelete?.image_path) {
-      await supabase.storage.from('issue-images').remove([issueToDelete.image_path]);
     }
 
     await loadReportedIssues();
@@ -603,7 +600,8 @@ export const AdminDashboard = () => {
       
       const [path] = storedPaths(job);
       if (!path) return;
-      const outputFile = job.output_files.find(file => file.path === path);
+      const outputFile = job.output_files?.find(file => file?.path === path);
+      if (!outputFile) throw new Error("This file is no longer available.");
       const downloadUrl = await databaseService.getDownloadUrl(path);
 
       // Create download link and trigger download
@@ -618,7 +616,7 @@ export const AdminDashboard = () => {
       setCleanupResult(`Download started: ${outputFile.name || outputFile.fileName || 'converted-file'}`);
     } catch (error) {
       console.error('Error downloading file:', error);
-      setCleanupResult(`Download failed: ${error.message}`);
+      setCleanupResult(`Download failed: ${errorMessage(error)}`);
       alert('Failed to download file');
     }
   };
@@ -646,7 +644,7 @@ export const AdminDashboard = () => {
         await loadDashboardData();
       } catch (error) {
         console.error('Error deleting job:', error);
-        setCleanupResult(`Failed to delete job: ${error.message}`);
+        setCleanupResult(`Failed to delete job: ${errorMessage(error)}`);
         alert('Failed to delete job');
       } finally {
         setLoading(false);
@@ -773,7 +771,7 @@ export const AdminDashboard = () => {
       }
     } catch (error) {
       console.error('Error downloading file:', error);
-      setCleanupResult(`Download failed: ${error.message}`);
+      setCleanupResult(`Download failed: ${errorMessage(error)}`);
     }
   };
 
@@ -795,7 +793,7 @@ export const AdminDashboard = () => {
       await loadDashboardData();
     } catch (error) {
       console.error('Error deleting file:', error);
-      setCleanupResult(`Failed to delete file: ${error.message}`);
+      setCleanupResult(`Failed to delete file: ${errorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -841,7 +839,7 @@ export const AdminDashboard = () => {
       await loadDashboardData(); // Refresh data
     } catch (error) {
       console.error('Error creating test job:', error);
-      setCleanupResult(`Test job failed: ${error.message}`);
+      setCleanupResult(`Test job failed: ${errorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -852,9 +850,9 @@ export const AdminDashboard = () => {
       setLoading(true);
       
       // Test basic connection
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('file_processing_jobs')
-        .select('count')
+        .select('id')
         .limit(1);
       
       if (error) {
@@ -867,7 +865,7 @@ export const AdminDashboard = () => {
       await loadDashboardData();
     } catch (error) {
       console.error('Database check failed:', error);
-      setCleanupResult(`Database check failed: ${error.message}`);
+      setCleanupResult(`Database check failed: ${errorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -913,7 +911,7 @@ export const AdminDashboard = () => {
       setCleanupResult(`Data exported successfully! ${jobsData.length} jobs and ${filesData.length} files exported.`);
     } catch (error) {
       console.error('Export failed:', error);
-      setCleanupResult(`Export failed: ${error.message}`);
+      setCleanupResult(`Export failed: ${errorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -1014,7 +1012,7 @@ export const AdminDashboard = () => {
       jobSubscription.unsubscribe();
       fileSubscription.unsubscribe();
     };
-  }, [addNotification, loadDashboardData]);
+  }, [addNotification, loadDashboardData, supabase]);
 
   // Auto-refresh functionality
   useEffect(() => {
@@ -1094,6 +1092,10 @@ export const AdminDashboard = () => {
     const matchesStatus = statusFilter === 'all' || file.conversion_status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+
+  // A filter or live refresh may hide selected records. Never include a hidden row in bulk deletion.
+  const selectedJobs = jobSelection.filter(id => filteredJobs.some(job => job.id === id));
+  const selectedFiles = fileSelection.filter(id => filteredFiles.some(file => file.id === id));
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -1886,6 +1888,14 @@ export const AdminDashboard = () => {
                   </select>
                 </div>
               </div>
+
+              {filteredFiles.length > 0 && (
+                <label className="flex items-center gap-2 text-sm mb-4">
+                  <input type="checkbox" checked={selectedFiles.length === filteredFiles.length}
+                    onChange={handleSelectAllFiles} />
+                  Select all visible files
+                </label>
+              )}
 
               {/* Bulk Actions for Files */}
               {selectedFiles.length > 0 && (

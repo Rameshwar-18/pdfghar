@@ -43,6 +43,7 @@ const Admin = () => {
   };
 
   const handleLogout = async () => {
+    if (!supabase) return;
     const { error } = await supabase.auth.signOut({ scope: "local" });
     if (error) {
       alert("Sign-out failed. Please try again.");

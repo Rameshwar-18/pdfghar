@@ -20,9 +20,9 @@ export function usePdfPreview(file: File | null, limit: number, scale: number, o
     let cancelled = false;
     let task: PDFDocumentLoadingTask | undefined;
 
-    async function preview() {
+    async function preview(source: File) {
       try {
-        const data = await file.arrayBuffer();
+        const data = await source.arrayBuffer();
         if (cancelled) return;
         task = getDocument({ data });
         const pdf = await task.promise;
@@ -59,7 +59,7 @@ export function usePdfPreview(file: File | null, limit: number, scale: number, o
         }
       }
     }
-    void preview();
+    void preview(file);
     return () => {
       cancelled = true;
       void task?.destroy();

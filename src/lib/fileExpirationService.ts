@@ -24,31 +24,6 @@ export class FileExpirationService {
   }
 
   /**
-   * Schedule a file for automatic deletion after 1 minute
-   */
-  async scheduleFileDeletion(
-    jobId: string,
-    filePath: string,
-    fileName: string,
-    fileSize: number,
-    mimeType: string
-  ): Promise<void> {
-    try {
-      // Record the file with basic information
-      const fileId = await databaseService.recordFileUpload(
-        fileName,
-        filePath,
-        fileSize,
-        mimeType
-      );
-
-    } catch (error) {
-      console.error('Error scheduling file deletion:', error);
-      throw error;
-    }
-  }
-
-  /**
    * Start the automatic cleanup service
    */
   startExpirationCleanup(intervalSeconds: number = 60): void {

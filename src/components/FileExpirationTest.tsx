@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Clock, Trash2, CheckCircle, AlertCircle, Play, RefreshCw } from 'lucide-react';
+import { Clock, CheckCircle, AlertCircle, Play, RefreshCw } from 'lucide-react';
 import { fileExpirationService } from '@/lib/fileExpirationService';
 import { databaseService } from '@/lib/databaseService';
 

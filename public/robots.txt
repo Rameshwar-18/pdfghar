@@ -5,14 +5,6 @@ Disallow: /api/
 Disallow: /*.json$
 Disallow: /src/
 
-# Allow Google to crawl CSS & JS
-User-agent: Googlebot
-Allow: /*.js$
-Allow: /*.css$
-Allow: /*.png$
-Allow: /*.jpg$
-Allow: /*.svg$
-
 # Block bad bots
 User-agent: AhrefsBot
 Disallow: /

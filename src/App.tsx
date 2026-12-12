@@ -28,12 +28,40 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
 
-function ScrollToTop() {
+const pageTitles: Record<string, string> = {
+  "/": "PDF Ghar - Free Online PDF Tools | Merge, Split, Compress, Convert PDF",
+  "/pdf-to-jpg": "PDF to JPG", "/jpg-to-pdf": "JPG to PDF",
+  "/word-to-pdf": "Word to PDF", "/pdf-to-word": "PDF to Word",
+  "/ppt-to-pdf": "PowerPoint to PDF", "/pdf-to-ppt": "PDF to PowerPoint",
+  "/excel-to-pdf": "Excel to PDF", "/pdf-to-excel": "PDF to Excel",
+  "/html-to-pdf": "HTML to PDF", "/pdf-to-pdfa": "PDF to PDF/A",
+  "/watermark-pdf": "Watermark PDF", "/unlock-pdf": "Unlock PDF",
+  "/split-pdf": "Split PDF", "/rotate-pdf": "Rotate PDF",
+  "/merge-pdf": "Merge PDF", "/compress-pdf": "Compress PDF",
+  "/about": "About", "/admin": "Admin",
+};
+
+function RouteEffects() {
   const { pathname } = useLocation();
   useEffect(() => {
-    requestAnimationFrame(() => {
+    const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
+    const label = pageTitles[path];
+    const title = path === "/" ? label : `${label || "Page not found"} | PDF Ghar`;
+    const publicPage = Boolean(label && path !== "/admin");
+    const url = `https://pdfghar.in${path}`;
+    document.title = title;
+    document.querySelector('link[rel="canonical"]')?.setAttribute("href", publicPage ? url : "https://pdfghar.in/");
+    document.querySelector('meta[property="og:url"]')?.setAttribute("content", publicPage ? url : "https://pdfghar.in/");
+    document.querySelectorAll('meta[property="og:title"],meta[name="twitter:title"]').forEach(
+      tag => tag.setAttribute("content", title)
+    );
+    document.querySelectorAll('meta[name="robots"],meta[name="googlebot"]').forEach(
+      tag => tag.setAttribute("content", publicPage ? "index, follow" : "noindex, nofollow")
+    );
+    const frame = requestAnimationFrame(() => {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
     });
+    return () => cancelAnimationFrame(frame);
   }, [pathname]);
   return null;
 }
@@ -45,7 +73,7 @@ const App = () => {
         <Toaster />
         <Sonner />
         <BrowserRouter>
-          <ScrollToTop />
+          <RouteEffects />
           <Suspense fallback={<div className="min-h-screen flex items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" /></div>}>
             <Routes>
               <Route path="/" element={<Index />} />

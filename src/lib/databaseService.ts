@@ -1,4 +1,4 @@
-import { supabase, type FileProcessingJob, type JobFile } from './supabase'
+import { requireSupabase, type FileProcessingJob, type JobFile } from './supabase'
 
 export interface ConversionJob extends FileProcessingJob {
   processing_time_ms?: number;
@@ -19,14 +19,15 @@ export interface FileMetadata {
 }
 
 export class DatabaseService {
-  public supabase = supabase;
+  get supabase() { return requireSupabase() }
+
   // Create a new file processing job
   async createJob(
     jobType: string,
     inputFiles: Array<{ name: string; path: string; size: number; mimeType: string }>,
     parameters?: Record<string, unknown>
   ): Promise<string> {
-    const { data, error } = await supabase
+    const { data, error } = await this.supabase
       .from('file_processing_jobs')
       .insert({
         job_type: jobType,
@@ -60,7 +61,7 @@ export class DatabaseService {
       updateData.processing_time_ms = processingTimeMs
     }
 
-    const { error } = await supabase
+    const { error } = await this.supabase
       .from('file_processing_jobs')
       .update(updateData)
       .eq('id', jobId)
@@ -83,7 +84,7 @@ export class DatabaseService {
   }
 
   async updateProcessingTimeForJobs(): Promise<number> {
-    const { data, error } = await supabase.from('file_processing_jobs')
+    const { data, error } = await this.supabase.from('file_processing_jobs')
       .select('id, created_at, updated_at')
       .in('status', ['completed', 'failed'])
       .is('processing_time_ms', null)
@@ -91,7 +92,7 @@ export class DatabaseService {
     if (error) throw error
     for (const job of data) {
       const elapsed = Math.max(0, Date.parse(job.updated_at) - Date.parse(job.created_at))
-      const { error } = await supabase.from('file_processing_jobs')
+      const { error } = await this.supabase.from('file_processing_jobs')
         .update({ processing_time_ms: Math.min(2147483647, elapsed) })
         .eq('id', job.id).is('processing_time_ms', null)
       if (error) throw error
@@ -101,7 +102,7 @@ export class DatabaseService {
 
   // Get job status
   async getJobStatus(jobId: string): Promise<FileProcessingJob | null> {
-    const { data, error } = await supabase
+    const { data, error } = await this.supabase
       .from('file_processing_jobs')
       .select('*')
       .eq('id', jobId)
@@ -118,7 +119,7 @@ export class DatabaseService {
     const fileName = `${Date.now()}.${fileExt}`
     const filePath = `uploads/${jobId}/${fileName}`
 
-    const { error } = await supabase.storage
+    const { error } = await this.supabase.storage
       .from('pdf-files')
       .upload(filePath, file)
 
@@ -139,7 +140,7 @@ export class DatabaseService {
     // Clean the file path - remove any leading slashes or invalid characters
     const cleanPath = filePath.replace(/^\/+/, '').replace(/\\/g, '/')
     
-    const { data, error } = await supabase.storage
+    const { data, error } = await this.supabase.storage
       .from('pdf-files')
       .createSignedUrl(cleanPath, 3600) // 1 hour expiry
 
@@ -161,7 +162,7 @@ export class DatabaseService {
     fileSize: number,
     mimeType: string
   ): Promise<string> {
-    const { data, error } = await supabase
+    const { data, error } = await this.supabase
       .from('file_uploads')
       .insert({
         file_name: fileName,
@@ -181,7 +182,7 @@ export class DatabaseService {
 
   // Get all jobs with pagination
   async getJobs(limit: number = 50, offset: number = 0): Promise<ConversionJob[]> {
-    const { data, error } = await supabase
+    const { data, error } = await this.supabase
       .from('file_processing_jobs')
       .select('*')
       .order('created_at', { ascending: false })
@@ -202,7 +203,7 @@ export class DatabaseService {
     failed: number;
   }> {
     const countJobs = async (statuses?: string[]) => {
-      const query = supabase.from('file_processing_jobs').select('id', { count: 'exact', head: true });
+      const query = this.supabase.from('file_processing_jobs').select('id', { count: 'exact', head: true });
       const { count, error } = await (statuses ? query.in('status', statuses) : query);
       if (error) throw error;
       return count ?? 0;
@@ -216,7 +217,7 @@ export class DatabaseService {
   // Get file metadata
   async getFileMetadata(fileId: string): Promise<FileMetadata | null> {
     try {
-      const { data, error } = await supabase
+      const { data, error } = await this.supabase
         .from('file_uploads')
         .select('*')
         .eq('id', fileId)
@@ -232,7 +233,7 @@ export class DatabaseService {
 
   // Get recent files
   async getRecentFiles(limit: number = 20): Promise<FileMetadata[]> {
-    const { data, error } = await supabase
+    const { data, error } = await this.supabase
       .from('file_uploads')
       .select('*')
       .order('created_at', { ascending: false })
@@ -250,7 +251,7 @@ export class DatabaseService {
     fileId: string,
     updates: Partial<FileMetadata>
   ): Promise<void> {
-    const { error } = await supabase
+    const { error } = await this.supabase
       .from('file_uploads')
       .update(updates)
       .eq('id', fileId);
@@ -269,14 +270,14 @@ export class DatabaseService {
     }
 
     // Delete from storage
-    const { error: storageError } = await supabase.storage
+    const { error: storageError } = await this.supabase.storage
       .from('pdf-files')
       .remove([fileData.file_path]);
 
     if (storageError) throw new Error(`Failed to delete file: ${storageError.message}`);
 
     // Delete from database
-    const { error: dbError } = await supabase
+    const { error: dbError } = await this.supabase
       .from('file_uploads')
       .delete()
       .eq('id', fileId);
@@ -290,7 +291,7 @@ export class DatabaseService {
   // Delete metadata only for the selected batch, after Storage succeeds.
   async cleanupBefore(cutoff: Date, ids?: string[]): Promise<number> {
     if (ids && !ids.length) return 0
-    const query = supabase.from('file_uploads')
+    const query = this.supabase.from('file_uploads')
       .select('id, file_path')
       .lt('created_at', cutoff.toISOString())
       .order('created_at')
@@ -298,10 +299,10 @@ export class DatabaseService {
     const { data, error } = await (ids ? query.in('id', ids) : query)
     if (error) throw error
     if (!data.length) return 0
-    const { error: storageError } = await supabase.storage.from('pdf-files')
+    const { error: storageError } = await this.supabase.storage.from('pdf-files')
       .remove(data.map(file => file.file_path))
     if (storageError) throw storageError
-    const { error: deleteError } = await supabase.from('file_uploads')
+    const { error: deleteError } = await this.supabase.from('file_uploads')
       .delete().in('id', data.map(file => file.id))
     if (deleteError) throw deleteError
     return data.length
@@ -357,7 +358,7 @@ export class DatabaseService {
     totalSize: number;
     averageFileSize: number;
   }> {
-    const { data, error } = await supabase
+    const { data, error } = await this.supabase
       .from('file_uploads')
       .select('file_size');
 
