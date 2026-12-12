@@ -5,18 +5,11 @@ services:
     container_name: redis
     mem_limit: 384m
     restart: always
-    command: >
-      sh -c "redis-server
-      --appendonly yes
-      --save 60 1
-      --maxmemory 128mb
-      --maxmemory-policy noeviction
-      --loglevel warning
-      --requirepass \"${REDIS_PASSWORD:-change-this-redis-password}\""
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction", "--loglevel", "warning", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"]
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-change-this-redis-password}", "PING"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?Set REDIS_PASSWORD}", "PING"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -34,10 +27,12 @@ services:
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
       - GLOBAL_RATE_LIMIT_MAX=${GLOBAL_RATE_LIMIT_MAX:-500}
       - HEAVY_RATE_LIMIT_MAX=${HEAVY_RATE_LIMIT_MAX:-80}
-      - API_KEY=${API_KEY:-change-this-to-a-secure-key}
-      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://pdfghar.in,https://www.pdfghar.in,http://localhost:8080}
+      - SERVER_API_KEY=${SERVER_API_KEY:-}
+      - TRUST_NGINX=true
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://pdfghar.in,https://www.pdfghar.in}
       - PYTHON_API_URL=${PYTHON_API_URL:-http://python-api:3001}
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-change-this-redis-password}@redis:6379/0
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?Set REDIS_PASSWORD}
       - QUEUE_CONCURRENCY=${QUEUE_CONCURRENCY:-2}
     volumes:
       - /tmp/lo-uploads:/tmp/uploads

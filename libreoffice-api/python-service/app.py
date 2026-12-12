@@ -1,5 +1,4 @@
 from flask import Flask, request, send_file, jsonify
-from flask_cors import CORS
 import os
 import tempfile
 import uuid
@@ -31,7 +30,6 @@ except ImportError:
     PDF2PPTX_AVAILABLE = False
 
 app = Flask(__name__)
-CORS(app)
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -48,14 +46,13 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 @app.route('/health', methods=['GET'])
 def health():
-    return jsonify({
-        'status': 'ok',
-        'services': {
-            'pdf2docx': PDF2DOCX_AVAILABLE,
-            'pdfplumber': PDFPLUMBER_AVAILABLE,
-            'pdf2pptx': PDF2PPTX_AVAILABLE
-        }
-    })
+    services = {
+        'pdf2docx': PDF2DOCX_AVAILABLE,
+        'pdfplumber': PDFPLUMBER_AVAILABLE,
+        'pdf2pptx': PDF2PPTX_AVAILABLE
+    }
+    ready = all(services.values())
+    return jsonify(status='ok' if ready else 'degraded', services=services), 200 if ready else 503
 
 def spreadsheet_cell(sheet, text):
     # Preserve PDF content literally, including leading '=' and Excel error names.

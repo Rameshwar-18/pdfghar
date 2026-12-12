@@ -21,10 +21,12 @@ candidate=(docker compose -p "$project" --env-file "$PWD/.env" -f "$src/docker-c
 "${candidate[@]}" config --format json | python3 -c '
 import json, sys
 services = json.load(sys.stdin)["services"]
-key = services["libreoffice-api"]["environment"]["API_KEY"]
+key = services["libreoffice-api"]["environment"]["SERVER_API_KEY"]
 password = services["redis"]["healthcheck"]["test"][3]
-if not key or not password or key.startswith("change-this") or password.startswith("change-this"):
-    sys.exit("Set API_KEY and REDIS_PASSWORD in the server .env first")
+if not password or password.startswith(("change-this", "your-strong-")):
+    sys.exit("Set REDIS_PASSWORD in the server .env first")
+if key and (len(key) < 32 or key == password):
+    sys.exit("Use a fresh independent SERVER_API_KEY or leave it empty")
 '
 docker run --rm --add-host libreoffice-api:127.0.0.1 \
   -v "$src/nginx.conf:/etc/nginx/conf.d/default.conf:ro" \

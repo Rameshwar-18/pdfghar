@@ -377,7 +377,7 @@ The backend runs as 4 Docker containers orchestrated by `docker-compose.yml`:
 
 ### Node.js API (`server.js`)
 
-**Authentication:** All routes except `GET /health` require the `x-api-key` header matching the server's `API_KEY`.
+The browser sends JSON such as `{"route":"compress-pdf"}` to `POST /conversion-ticket` and uses the returned ticket for one upload within 120 seconds. Anonymous access is rate limited. Trusted non-browser integrations may instead send a new server-only key in `x-api-key`. Private health metrics require a Supabase admin bearer token.
 
 **Rate Limiting:**
 
@@ -512,7 +512,6 @@ Emergency cleanup selects files older than 30 minutes.
 | `VITE_SUPABASE_URL`        | For admin and reports | Supabase project URL                                     |
 | `VITE_SUPABASE_ANON_KEY`   | For admin and reports | Supabase anonymous API key                               |
 | `VITE_LIBREOFFICE_API_URL` | For API tools | LibreOffice API base URL (e.g. `https://api.pdfghar.in`) |
-| `VITE_LIBREOFFICE_API_KEY` | For API tools | API authentication key                                   |
 
 
 > Browser tools require no credentials. API tools require the LibreOffice API variables. Supabase is optional for conversion.
@@ -522,10 +521,10 @@ Emergency cleanup selects files older than 30 minutes.
 
 | Variable                | Default                      | Description                                      |
 | ----------------------- | ---------------------------- | ------------------------------------------------ |
-| `API_KEY`               | —                            | Must match frontend's `VITE_LIBREOFFICE_API_KEY` |
+| `SERVER_API_KEY` | Disabled | Optional fresh key for server integrations only |
 | `ALLOWED_ORIGINS`       | `https://pdfghar.in,...`     | CORS allowed origins (comma-separated)           |
 | `PYTHON_API_URL`        | `http://python-api:3001`     | Python service URL (Docker internal)             |
-| `REDIS_PASSWORD`        | `change-this-redis-password` | Redis authentication password                    |
+| `REDIS_PASSWORD`        | Required | Redis authentication password                    |
 | `PORT`                  | `3000`                       | API server port                                  |
 | `GLOBAL_RATE_LIMIT_MAX` | `500`                        | Max requests per 15 min window                   |
 | `HEAVY_RATE_LIMIT_MAX`  | `80`                         | Max heavy conversion requests per 15 min         |
@@ -611,7 +610,7 @@ This starts all 4 services. The API is available at `http://localhost:80`.
   ```bash
    git clone <repo> ~/libreoffice-api
    cd ~/libreoffice-api
-   # Create .env with API_KEY and ALLOWED_ORIGINS
+   # Create .env with REDIS_PASSWORD and ALLOWED_ORIGINS
    docker compose up -d
   ```
 5. **SSL with Let's Encrypt:**
@@ -661,7 +660,7 @@ No authentication required. Returns server status.
 
 ```
 POST /compress-pdf
-Headers: x-api-key: <API_KEY>
+Headers: X-Conversion-Ticket: <single-use ticket>
 Body: multipart/form-data
   - file: PDF file (max 25MB)
   - level: "extreme" | "recommended" | "less"
@@ -678,7 +677,7 @@ Body: multipart/form-data
 
 ```
 POST /split-pdf
-Headers: x-api-key: <API_KEY>
+Headers: X-Conversion-Ticket: <single-use ticket>
 Body: multipart/form-data
   - file: PDF file (max 25MB)
   - ranges: JSON string, e.g. [{"from":1,"to":3},{"from":5,"to":5}]
@@ -694,7 +693,7 @@ Body: multipart/form-data
 
 ```
 POST /convert/:type
-Headers: x-api-key: <API_KEY>
+Headers: X-Conversion-Ticket: <single-use ticket>
 Body: multipart/form-data
   - file: Document file (max 25MB)
 ```
@@ -751,7 +750,7 @@ All errors return JSON:
 
 ### API Security
 
-- All API endpoints require `x-api-key` authentication.
+- The public health check requires no credentials. Never put a reusable API key in a browser build.
 - CORS restricts requests to allowed origins only.
 - Rate limiting prevents abuse (500 req/15min global, 80 req/15min for heavy operations).
 - File size limited to 25MB.

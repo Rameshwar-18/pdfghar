@@ -40,9 +40,12 @@ const tools: { title: string; description: string; icon: typeof FileText; to: st
 const Index = () => {
   const [activeCategory, setActiveCategory] = useState<Category>("all");
 
-  const filteredTools = activeCategory === "all"
-    ? tools
-    : tools.filter((t) => t.category.includes(activeCategory));
+  const [params] = useSearchParams();
+  const query = params.get("q")?.trim() || "";
+  const filteredTools = tools.filter(tool =>
+    (activeCategory === "all" || tool.category.includes(activeCategory)) &&
+    tool.title.toLowerCase().includes(query.toLowerCase())
+  );
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
@@ -54,7 +57,7 @@ const Index = () => {
         <div className="container mx-auto px-4">
           {query && (
             <p className="mb-4 text-center break-words">
-              {filteredTools.length ? "Results" : "No tools found"} for “{query}” · <Link className="text-primary underline" to="/">Show all tools</Link>
+              {filteredTools.length ? "Results" : "No tools found"} for “{query}” · <Link className="text-primary underline" to="/" onClick={() => setActiveCategory("all")}>Show all tools</Link>
             </p>
           )}
           {/* Category pills */}

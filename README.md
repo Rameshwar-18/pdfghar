@@ -92,14 +92,15 @@ Create a `.env` file in the project root:
 VITE_SUPABASE_URL=your-supabase-project-url
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
 VITE_LIBREOFFICE_API_URL=https://your-api-domain.com
-VITE_LIBREOFFICE_API_KEY=your-api-key
 ```
 
 Browser tools work without environment variables. API tools require only the two LibreOffice settings. Conversion inputs and generated files go directly between the browser and the API. Supabase is optional for reporting, job metadata and administration.
 
 ### Admin access and existing installations
 
-The dashboard uses Supabase Auth. Remove the old `VITE_ADMIN_PASSWORD` setting and rotate it anywhere it was reused. The browser receives all `VITE_` values, including the shared conversion API key. Never put a service role key in a frontend variable.
+The dashboard uses Supabase Auth. Only publishable or legacy anonymous keys belong in the browser. Remove any old `VITE_ADMIN_PASSWORD` and `VITE_LIBREOFFICE_API_KEY` settings from Amplify and revoke the exposed values wherever used. Remove `API_KEY` on the API host. Deploy the updated server and immediately rebuild the frontend, then invalidate old cached assets. Old clients must refresh.
+
+The public tools request a single-use ticket for each upload. Tickets expire after two minutes and are bound to the operation, origin and IP. They work with one Node process. They prevent replay but do not authenticate anonymous visitors. Keep rate limits enabled. For local development add the exact local frontend origin to `ALLOWED_ORIGINS`. Only trusted server integrations need a fresh `SERVER_API_KEY` generated with `openssl rand -hex 32`. Leave it unset for browser-only use.
 
 1. Review and run [supabase/setup.sql](supabase/setup.sql) separately in your Supabase SQL editor. It replaces the previous anonymous policies for PDF Ghar. Deploying the website does not update database permissions.
 2. In the intended Supabase project, create or select the administrator under Authentication → Users. Set the trusted user's `app_metadata.role` to `admin` with a server-side Auth admin client. Use the account's verified user ID and keep unrelated metadata intact. See [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security).
@@ -135,7 +136,7 @@ Output goes to `dist/`. The build uses code-splitting — each page is a separat
 
 The SSH job updates an **existing** Docker Compose installation on Lightsail. It runs only after CI passes on `main`, for API or workflow changes or a manual run. Deployment starts disabled.
 
-1. Verify the server already runs the `libreoffice-api` and `python-api` containers. The SSH user needs write access to the API files, Docker Compose v2 with `--wait`, Bash, Python 3, curl and flock. The API directory must contain `docker-compose.yml`, the other API files and a private `.env` with `API_KEY` and `REDIS_PASSWORD`. Keep the certificate for `api.pdfghar.in` under `/etc/letsencrypt/live/api.pdfghar.in/`.
+1. Verify the server already runs the `libreoffice-api` and `python-api` containers. The SSH user needs write access to the API files, Docker Compose v2 with `--wait`, Bash, Python 3, curl and flock. The API directory must contain `docker-compose.yml`, the other API files and a private `.env` with `REDIS_PASSWORD`. Keep the certificate for `api.pdfghar.in` under `/etc/letsencrypt/live/api.pdfghar.in/`.
 2. Add a dedicated deployment public key to the server user's `~/.ssh/authorized_keys`. The GitHub runner must be able to reach the SSH port. A key for the server to clone from GitHub handles the opposite direction.
 3. In **Settings → Secrets and variables → Actions**, add these repository secrets. Never commit private keys or the server `.env`.
 

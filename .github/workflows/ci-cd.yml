@@ -45,25 +45,19 @@ jobs:
           npm ci --no-audit --no-fund
           npm run lint
           npm run typecheck
-          npm run build
+          VITE_LIBREOFFICE_API_URL=https://conversion.invalid VITE_LIBREOFFICE_API_KEY=obsolete-key-ci-sentinel npm run build
+          if grep -rqiE 'obsolete-key-ci-sentinel|x-api-key|VITE_LIBREOFFICE_API_KEY' dist; then
+            echo "Unexpected API credential reference in frontend"
+            exit 1
+          fi
 
-      - name: Smoke test the frontend without environment variables
+      - name: Check browser requests and every public tool without live services
         run: |
           node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort &
           preview=$!
           trap 'kill "$preview"' EXIT
           curl -fsS --retry 8 --retry-delay 1 --retry-connrefused http://127.0.0.1:4173/ -o /dev/null
-          for page in / /merge-pdf /split-pdf /admin; do
-            echo "Checking $page"
-            timeout 45 google-chrome --headless --disable-gpu --disable-background-networking \
-              --user-data-dir="$RUNNER_TEMP/chrome-ci" --virtual-time-budget=10000 \
-              --dump-dom "http://127.0.0.1:4173$page" > "$RUNNER_TEMP/page.html"
-            case "$page" in
-              /) grep -Fq 'href="/merge-pdf"' "$RUNNER_TEMP/page.html" ;;
-              /admin) grep -Fq 'Admin Access Required' "$RUNNER_TEMP/page.html" ;;
-              *) grep -Fq 'type="file"' "$RUNNER_TEMP/page.html" ;;
-            esac
-          done
+          node .github/test-frontend.mjs
 
       - name: Test Supabase policies on disposable PostgreSQL
         run: |
@@ -81,14 +75,16 @@ jobs:
           bash -n .github/deploy-api.sh
           bash -n libreoffice-api/troubleshoot-connection.sh
           node --check libreoffice-api/server.js
+          npm ci --prefix libreoffice-api --ignore-scripts --no-audit --no-fund
+          node --test libreoffice-api/security.test.js
           python3 -m py_compile libreoffice-api/python-service/app.py libreoffice-api/test_conversions.py
-          docker compose -f libreoffice-api/docker-compose.yml config --quiet
+          REDIS_PASSWORD=ci-only-redis-password docker compose -f libreoffice-api/docker-compose.yml config --quiet
 
       - name: Test the Docker stack with a temporary TLS certificate
         if: steps.changes.outputs.api == 'true'
         working-directory: libreoffice-api
         env:
-          API_KEY: ci-only-api-key
+          SERVER_API_KEY: ci-only-integration-key-not-for-production
           REDIS_PASSWORD: ci-only-redis-password
         run: |
           # These paths exist only on the disposable GitHub runner.
@@ -105,7 +101,9 @@ jobs:
           curl_args=(--resolve api.pdfghar.in:443:127.0.0.1 --cacert "$cert/fullchain.pem" -fsS)
           curl "${curl_args[@]}" https://api.pdfghar.in/health | jq -e '.status == "ok"'
           echo '<html><body>PDF Ghar CI</body></html>' > "$RUNNER_TEMP/sample.html"
-          curl "${curl_args[@]}" --max-time 150 -H "x-api-key: $API_KEY" \
+          ticket=$(curl "${curl_args[@]}" -H 'Origin: https://pdfghar.in' -H 'Content-Type: application/json' \
+            -d '{"route":"convert/html-to-pdf"}' https://api.pdfghar.in/conversion-ticket | jq -er .ticket)
+          curl "${curl_args[@]}" --max-time 150 -H 'Origin: https://pdfghar.in' -H "X-Conversion-Ticket: $ticket" \
             -F "file=@$RUNNER_TEMP/sample.html;type=text/html" \
             https://api.pdfghar.in/convert/html-to-pdf -o "$RUNNER_TEMP/sample.pdf"
           test "$(head -c 5 "$RUNNER_TEMP/sample.pdf")" = '%PDF-'
@@ -113,7 +111,7 @@ jobs:
           truncate -s 25M "$RUNNER_TEMP/limit.pdf"
           check_limit() {
             curl --resolve api.pdfghar.in:443:127.0.0.1 --cacert "$cert/fullchain.pem" \
-              -sS --max-time 60 -H "x-api-key: $API_KEY" -o "$RUNNER_TEMP/result.json" \
+              -sS --max-time 60 -H "x-api-key: $SERVER_API_KEY" -o "$RUNNER_TEMP/result.json" \
               -w '%{http_code}' -F "file=@$RUNNER_TEMP/limit.pdf;type=application/pdf" \
               https://api.pdfghar.in/convert/unsupported
           }
@@ -123,12 +121,12 @@ jobs:
           test "$(check_limit)" = 413
           truncate -s 0 "$RUNNER_TEMP/limit.pdf"
           status=$(curl --resolve api.pdfghar.in:443:127.0.0.1 --cacert "$cert/fullchain.pem" \
-            -sS --max-time 30 -H "x-api-key: $API_KEY" -o "$RUNNER_TEMP/result.json" \
+            -sS --max-time 30 -H "x-api-key: $SERVER_API_KEY" -o "$RUNNER_TEMP/result.json" \
             -w '%{http_code}' -F "file=@$RUNNER_TEMP/limit.pdf;type=application/pdf" \
             https://api.pdfghar.in/compress-pdf)
           test "$status" = 400
           grep -Fq 'non-empty file' "$RUNNER_TEMP/result.json"
-          docker compose exec -T -e API_KEY="$API_KEY" python-api python - < test_conversions.py
+          docker compose exec -T -e SERVER_API_KEY="$SERVER_API_KEY" python-api python - < test_conversions.py
 
       - name: Show service diagnostics if a Docker check fails
         if: failure() && steps.changes.outputs.api == 'true'

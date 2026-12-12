@@ -2,11 +2,18 @@ const express = require('express');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const multer = require('multer');
 const cors = require('cors');
-const { execFile } = require('child_process');
+const childProcess = require('node:child_process');
+// Document parsers must not inherit API, database or queue credentials.
+function execFile(command, args, options, callback) {
+  const { PATH, HOME, LANG, LC_ALL, TMPDIR, SystemRoot } = process.env;
+  return childProcess.execFile(command, args, {
+    ...options, env: { PATH, HOME, LANG, LC_ALL, TMPDIR, SystemRoot }
+  }, callback);
+}
 const path = require('path');
 const fs = require('fs');
 const { pipeline } = require('node:stream/promises');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('node:crypto');
 const rateLimit = require('express-rate-limit');
 const archiver = require('archiver');
 const http = require('http');
@@ -247,8 +254,9 @@ function authorizeConversion(req, res, next) {
 }
 
 // Temp upload directory
-const uploadDir = '/tmp/uploads';
-const outputDir = '/tmp/outputs';
+const temp = process.env.PDFGHAR_TEMP_DIR || '/tmp';
+const uploadDir = path.join(temp, 'uploads');
+const outputDir = path.join(temp, 'outputs');
 [uploadDir, outputDir].forEach(dir => {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
@@ -382,8 +390,9 @@ async function logJobComplete(dbJobId, status, jobId, outputFiles, errorMessage)
 
 // Health check - simple probe used by Docker and troubleshoot script
 app.get('/health', (req, res) => {
-  res.json({
-    status: 'ok',
+  const ready = !REDIS_URL || queueConnection?.status === 'ready';
+  res.status(ready ? 200 : 503).json({
+    status: ready ? 'ok' : 'degraded',
     service: 'libreoffice-api',
     uptimeSeconds: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
@@ -794,7 +803,7 @@ async function sendJob(req, res, options) {
   const inputDir = path.dirname(inputPathAbs);
   const jobId = path.basename(inputDir);
   const jobOutputDir = path.join(outputDir, jobId);
-  const userProfile = `/tmp/lo-profile-${jobId}`;
+  const userProfile = path.join(temp, `lo-profile-${jobId}`);
   const originalName = path.parse(req.file.filename).name;
   const expectsPdf = options.kind !== 'convert' || options.conversion.fromPdf || options.conversion.pdfa;
   const extension = path.extname(req.file.filename).toLowerCase();
@@ -918,7 +927,7 @@ async function cleanStale(base, prefix = '') {
 }
 
 setInterval(() => {
-  Promise.all([cleanStale(uploadDir), cleanStale(outputDir), cleanStale('/tmp', 'lo-profile-')])
+  Promise.all([cleanStale(uploadDir), cleanStale(outputDir), cleanStale(temp, 'lo-profile-')])
     .catch(error => console.error('Periodic cleanup error:', error.message));
 }, 30 * 60 * 1000).unref();
 
@@ -944,7 +953,8 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+module.exports = app;
+if (require.main === module) app.listen(PORT, '0.0.0.0', () => {
   console.log(`LibreOffice API running on port ${PORT}`);
   console.log(`Allowed origins: ${ALLOWED_ORIGINS}`);
 });

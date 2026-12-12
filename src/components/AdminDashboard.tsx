@@ -1431,7 +1431,7 @@ export const AdminDashboard = () => {
                   </h3>
                   <button
                     onClick={fetchApiHealth}
-                    disabled={apiHealth.loading || !apiBaseUrl}
+                    disabled={apiHealth.loading || !import.meta.env.VITE_LIBREOFFICE_API_URL}
                     className="inline-flex items-center gap-1 px-3 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
                   >
                     <RefreshCw className={`h-3 w-3 ${apiHealth.loading ? 'animate-spin' : ''}`} />

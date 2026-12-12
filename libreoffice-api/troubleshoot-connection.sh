@@ -14,7 +14,7 @@ check "LibreOffice API" docker compose exec -T libreoffice-api curl -fsS --max-t
 check "Python API" docker compose exec -T python-api curl -fsS --max-time 10 http://localhost:3001/health
 check "Redis" docker compose exec -T libreoffice-api node -e '
   const Redis = require("ioredis");
-  const client = new Redis(process.env.REDIS_URL, { maxRetriesPerRequest: 1 });
+  const client = new Redis(process.env.REDIS_URL, { password: process.env.REDIS_PASSWORD, maxRetriesPerRequest: 1 });
   client.ping().then(console.log).catch(() => { process.exitCode = 1; }).finally(() => client.disconnect());
 '
 check "HTTPS through Nginx" curl -fsS --max-time 10 --resolve api.pdfghar.in:443:127.0.0.1 https://api.pdfghar.in/health

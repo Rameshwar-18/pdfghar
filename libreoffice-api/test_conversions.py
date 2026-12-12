@@ -27,7 +27,7 @@ class ConversionTests(unittest.TestCase):
         boundary, body = encode_multipart(dict(file=upload, **fields))
         req = Request("http://libreoffice-api:3000/" + route, data=body, headers={
             "Content-Type": "multipart/form-data; boundary=" + boundary,
-            "x-api-key": os.environ["API_KEY"],
+            "x-api-key": os.environ["SERVER_API_KEY"],
         })
         with urlopen(req, timeout=150) as response:
             return response.read(), response.headers
@@ -60,7 +60,7 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(archive.namelist(), ["sample_pages_2-2.pdf", "sample_pages_2-2_2.pdf"])
 
     def test_private_metrics_require_admin_session(self):
-        req = Request("http://libreoffice-api:3000/admin/health", headers={"x-api-key": os.environ["API_KEY"]})
+        req = Request("http://libreoffice-api:3000/admin/health", headers={"x-api-key": os.environ["SERVER_API_KEY"]})
         with self.assertRaises(HTTPError) as failure:
             urlopen(req, timeout=10)
         self.assertEqual(failure.exception.code, 401)
