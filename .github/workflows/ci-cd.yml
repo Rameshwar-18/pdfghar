@@ -77,6 +77,7 @@ jobs:
             -F "file=@$RUNNER_TEMP/sample.html;type=text/html" \
             https://api.pdfghar.in/convert/html-to-pdf -o "$RUNNER_TEMP/sample.pdf"
           test "$(head -c 5 "$RUNNER_TEMP/sample.pdf")" = '%PDF-'
+          docker compose exec -T -e API_KEY="$API_KEY" python-api python - < test_conversions.py
 
   deploy:
     needs: ci

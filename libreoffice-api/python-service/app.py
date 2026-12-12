@@ -80,8 +80,10 @@ def pdf_to_docx():
         # Convert PDF to DOCX
         logger.info(f'[{job_id}] Starting PDF to DOCX conversion...')
         cv = Converter(input_path)
-        cv.convert(output_path)
-        cv.close()
+        try:
+            cv.convert(output_path)
+        finally:
+            cv.close()
         
         if not os.path.exists(output_path):
             return jsonify({'error': 'Conversion produced no output file'}), 500
@@ -135,8 +137,8 @@ def pdf_to_xlsx():
         
         # Extract tables from PDF
         logger.info(f'[{job_id}] Starting PDF to XLSX conversion (extracting tables)...')
-        wb = Workbook()
-        wb.remove(wb.active)  # Remove default sheet
+        # Write rows incrementally instead of keeping a second copy of every cell.
+        wb = Workbook(write_only=True)
         
         with pdfplumber.open(input_path) as pdf:
             for page_num, page in enumerate(pdf.pages, 1):
@@ -147,6 +149,7 @@ def pdf_to_xlsx():
                         for row in table:
                             if row:  # Skip empty rows
                                 ws.append(row)
+                        ws.close()
                 else:
                     # If no tables, extract text as a single column
                     text = page.extract_text()
@@ -155,6 +158,8 @@ def pdf_to_xlsx():
                         for line in text.split('\n'):
                             if line.strip():
                                 ws.append([line.strip()])
+                        ws.close()
+                page.flush_cache()
         
         if len(wb.worksheets) == 0:
             return jsonify({'error': 'No tables or text found in PDF'}), 400
@@ -217,20 +222,17 @@ def pdf_to_pptx():
         prs.slide_width = Inches(10)
         prs.slide_height = Inches(7.5)
         
-        # Convert PDF pages to images
-        images = convert_from_path(input_path, dpi=150)
-        logger.info(f'[{job_id}] Converted {len(images)} pages to images')
-        
-        for page_num, img in enumerate(images, 1):
-            # Create blank slide
-            blank_slide_layout = prs.slide_layouts[6]  # Blank layout
-            slide = prs.slides.add_slide(blank_slide_layout)
-            
-            # Add image to slide
-            img_path = os.path.join(OUTPUT_DIR, f'{job_id}_temp_{page_num}.png')
-            img.save(img_path)
-            slide.shapes.add_picture(img_path, 0, 0, width=prs.slide_width, height=prs.slide_height)
-            os.remove(img_path)
+        # Let Poppler write PNGs directly. Avoid decoding every page into RAM
+        # and then re-encoding each bitmap with Pillow on the same CPU.
+        with tempfile.TemporaryDirectory(dir=OUTPUT_DIR, prefix=job_id) as image_dir:
+            images = convert_from_path(
+                input_path, dpi=150, fmt='png', output_folder=image_dir,
+                paths_only=True, thread_count=1, timeout=110,
+            )
+            for img_path in images:
+                slide = prs.slides.add_slide(prs.slide_layouts[6])
+                slide.shapes.add_picture(img_path, 0, 0, width=prs.slide_width, height=prs.slide_height)
+                os.remove(img_path)
         
         prs.save(output_path)
         

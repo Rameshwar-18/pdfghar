@@ -1,12 +1,16 @@
+# 1 vCPU / 6 GiB host. Container limits total 4.5 GiB, leaving 1.5 GiB for the host.
 services:
   redis:
     image: redis:7-alpine
     container_name: redis
+    mem_limit: 384m
     restart: always
     command: >
       sh -c "redis-server
       --appendonly yes
       --save 60 1
+      --maxmemory 128mb
+      --maxmemory-policy noeviction
       --loglevel warning
       --requirepass \"${REDIS_PASSWORD:-change-this-redis-password}\""
     volumes:
@@ -22,6 +26,7 @@ services:
   libreoffice-api:
     build: .
     container_name: libreoffice-api
+    init: true
     restart: always
     environment:
       - PORT=3000
@@ -39,7 +44,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 250M
+          memory: 2560M
           cpus: '1.0'
     networks:
       - app-network
@@ -47,13 +52,16 @@ services:
   python-api:
     build: ./python-service
     container_name: python-api
+    init: true
     restart: always
     environment:
       - FLASK_ENV=production
+      - OMP_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
     volumes:
       - /tmp/python-uploads:/tmp/python-uploads
       - /tmp/python-outputs:/tmp/python-outputs
-    mem_limit: 700m
+    mem_limit: 1536m
     memswap_limit: 2g
     cpus: '1.0'
     networks:
@@ -62,6 +70,7 @@ services:
   nginx:
     image: nginx:alpine
     container_name: nginx-proxy
+    mem_limit: 128m
     restart: always
     ports:
       - "80:80"
