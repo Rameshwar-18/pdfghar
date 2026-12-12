@@ -113,23 +113,7 @@ export class DatabaseService {
     return data
   }
 
-  // Upload file to Supabase Storage
-  async uploadFile(file: File, jobId: string): Promise<string> {
-    const fileExt = file.name.split('.').pop()
-    const fileName = `${Date.now()}.${fileExt}`
-    const filePath = `uploads/${jobId}/${fileName}`
-
-    const { error } = await this.supabase.storage
-      .from('pdf-files')
-      .upload(filePath, file)
-
-    if (error) {
-      throw new Error(`Upload failed: ${error.message}`)
-    }
-
-    return filePath
-  }
-
+  // Legacy files are read or deleted only. New conversions never use this bucket.
   // Get download URL for file
   async getDownloadUrl(filePath: string): Promise<string> {
     // Validate filePath

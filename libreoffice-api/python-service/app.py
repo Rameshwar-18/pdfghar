@@ -1,6 +1,10 @@
 from flask import Flask, request, send_file, jsonify
 import os
 import tempfile
+import re
+import shutil
+import threading
+import time
 import uuid
 from pathlib import Path
 import logging
@@ -80,12 +84,63 @@ def spreadsheet_cell(sheet, text):
     return cell
 
 
-def cleanup_files(*paths):
+ABANDONED_SECONDS = 60
+_active = set()
+_active_lock = threading.Lock()
+_job_artifact = re.compile(
+    r'([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})'
+    r'(_input\.pdf|_output\.(?:docx|xlsx|pptx)|[a-z0-9_]{8})'
+)
+
+
+def start_job():
+    job_id = str(uuid.uuid4())
+    with _active_lock:
+        _active.add(job_id)
+    return job_id
+
+
+def sweep_abandoned():
+    cutoff = time.time() - ABANDONED_SECONDS
+    for base in (UPLOAD_DIR, OUTPUT_DIR):
+        for artifact in Path(base).iterdir():
+            match = _job_artifact.fullmatch(artifact.name)
+            if not match:
+                continue
+            with _active_lock:
+                if match[1] in _active:
+                    continue
+            try:
+                if artifact.is_symlink() or artifact.stat().st_mtime > cutoff:
+                    continue
+                if artifact.is_dir() and len(match[2]) == 8:
+                    # TemporaryDirectory used for individual PPTX page images.
+                    shutil.rmtree(artifact)
+                elif artifact.is_file():
+                    artifact.unlink()
+            except FileNotFoundError:
+                pass
+            except OSError:
+                logger.warning("Failed to clean abandoned artifact", exc_info=True)
+
+
+def cleanup_loop():
+    while True:
+        try:
+            sweep_abandoned()
+        except OSError:
+            logger.warning("Failed to scan conversion directories", exc_info=True)
+        time.sleep(1)
+
+
+def cleanup_files(job_id, *paths):
     for path in paths:
         try:
             Path(path).unlink(missing_ok=True)
         except OSError:
             logger.warning("Failed to clean up temporary conversion file", exc_info=True)
+    with _active_lock:
+        _active.discard(job_id)
 
 
 @app.route('/convert/pdf-to-docx', methods=['POST'])
@@ -101,7 +156,7 @@ def pdf_to_docx():
     if file.filename == '':
         return jsonify({'error': 'No file selected'}), 400
     
-    job_id = str(uuid.uuid4())
+    job_id = start_job()
     input_path = os.path.join(UPLOAD_DIR, f'{job_id}_input.pdf')
     output_path = os.path.join(OUTPUT_DIR, f'{job_id}_output.docx')
     
@@ -138,7 +193,7 @@ def pdf_to_docx():
         logger.error(f'[{job_id}] Conversion error: {str(e)}', exc_info=True)
         return jsonify({'error': 'Conversion failed. Check the PDF and try again.'}), 500
     finally:
-        cleanup_files(input_path, output_path)
+        cleanup_files(job_id, input_path, output_path)
 
 @app.route('/convert/pdf-to-xlsx', methods=['POST'])
 def pdf_to_xlsx():
@@ -153,7 +208,7 @@ def pdf_to_xlsx():
     if file.filename == '':
         return jsonify({'error': 'No file selected'}), 400
     
-    job_id = str(uuid.uuid4())
+    job_id = start_job()
     input_path = os.path.join(UPLOAD_DIR, f'{job_id}_input.pdf')
     output_path = os.path.join(OUTPUT_DIR, f'{job_id}_output.xlsx')
     
@@ -213,7 +268,7 @@ def pdf_to_xlsx():
         logger.error(f'[{job_id}] Conversion error: {str(e)}', exc_info=True)
         return jsonify({'error': 'Conversion failed. Check the PDF and try again.'}), 500
     finally:
-        cleanup_files(input_path, output_path)
+        cleanup_files(job_id, input_path, output_path)
 
 @app.route('/convert/pdf-to-pptx', methods=['POST'])
 def pdf_to_pptx():
@@ -228,7 +283,7 @@ def pdf_to_pptx():
     if file.filename == '':
         return jsonify({'error': 'No file selected'}), 400
     
-    job_id = str(uuid.uuid4())
+    job_id = start_job()
     input_path = os.path.join(UPLOAD_DIR, f'{job_id}_input.pdf')
     output_path = os.path.join(OUTPUT_DIR, f'{job_id}_output.pptx')
     
@@ -288,8 +343,10 @@ def pdf_to_pptx():
         logger.error(f'[{job_id}] Conversion error: {str(e)}', exc_info=True)
         return jsonify({'error': 'Conversion failed. Check the PDF and try again.'}), 500
     finally:
-        cleanup_files(input_path, output_path)
+        cleanup_files(job_id, input_path, output_path)
 
 if __name__ == '__main__':
+    os.umask(0o077)
+    threading.Thread(target=cleanup_loop, daemon=True).start()
     app.run(host='0.0.0.0', port=3001, debug=False)
 

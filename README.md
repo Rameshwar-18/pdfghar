@@ -100,12 +100,14 @@ Browser tools work without environment variables. API tools require only the two
 
 The dashboard uses Supabase Auth. Only publishable or legacy anonymous keys belong in the browser. Remove any old `VITE_ADMIN_PASSWORD` and `VITE_LIBREOFFICE_API_KEY` settings from Amplify and revoke the exposed values wherever used. Remove `API_KEY` on the API host. Deploy the updated server and immediately rebuild the frontend, then invalidate old cached assets. Old clients must refresh.
 
+Conversion inputs and outputs stay in temporary files. The API removes them when the response finishes or fails. Both services check every second for abandoned files at least 60 seconds old, including after a restart. Active transfers and conversions are protected. Conversion documents and filenames are excluded from Supabase and Redis. The browser keeps any copies the user downloads.
+
 The public tools request a single-use ticket for each upload. Tickets expire after two minutes and are bound to the operation, origin and IP. They work with one Node process. They prevent replay but do not authenticate anonymous visitors. Keep rate limits enabled. For local development add the exact local frontend origin to `ALLOWED_ORIGINS`. Only trusted server integrations need a fresh `SERVER_API_KEY` generated with `openssl rand -hex 32`. Leave it unset for browser-only use.
 
 1. Review and run [supabase/setup.sql](supabase/setup.sql) separately in your Supabase SQL editor. It replaces the previous anonymous policies for PDF Ghar. Deploying the website does not update database permissions.
 2. In the intended Supabase project, create or select the administrator under Authentication → Users. Set the trusted user's `app_metadata.role` to `admin` with a server-side Auth admin client. Use the account's verified user ID and keep unrelated metadata intact. See [Supabase row-level security](https://supabase.com/docs/guides/database/postgres/row-level-security).
 3. Set the two frontend Supabase variables above and sign in at `/admin` with that account's email and password. Sign out and back in after a role change.
-4. For private server metrics and job logging, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the API server's private `.env` for the same project. Use the trusted HTTPS API origin. Leave both blank to disable these integrations. Public health checks still use `/health`.
+4. For private server metrics, set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in the API server's private `.env` for the same project. Use the trusted HTTPS API origin. Leave both blank to disable these integrations. Public health checks still use `/health`.
 
 Visitors can submit reports with a PNG, JPEG or WebP screenshot up to 5 MB. The SQL restricts access to reports, files and job history to administrators. Existing projects retain their current policies until the SQL is applied. Review additional policies created outside this repository separately.
 

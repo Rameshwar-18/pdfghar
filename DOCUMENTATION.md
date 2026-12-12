@@ -482,7 +482,7 @@ User-submitted bug reports from the "Report Issue" button.
 
 Client-side tools work locally. Unlock PDF verifies the file password locally and saves an image-only copy. Text selection, links, interactive forms and signatures do not carry over.
 
-API tools send the input once to the conversion server. It streams the output to the browser and cleans up the temporary job directories after completion or failure. Optional server-side job logging writes metadata to Supabase. The browser does not upload conversion files to Supabase.
+API tools send the input once to the conversion server. It streams the output to the browser and cleans up the temporary job directories after completion or failure. Node and Python scan every second for abandoned artifacts at least 60 seconds old. The timer excludes active requests, including queued conversions and slow downloads. The proxy streams uploads and downloads without disk buffering. Conversion files and original names never go to Supabase or Redis. Redis carries temporary job paths and parameters.
 
 The dashboard can run optional cleanup timers for legacy Supabase files while an administrator is signed in. They stop when the dashboard closes. Cleanup processes up to 100 entries per batch and removes metadata only after the storage request succeeds.
 
@@ -758,7 +758,7 @@ All errors return JSON:
 ### Data Privacy
 
 - **Client-side tools** process files entirely in the browser. Files never leave the user's device.
-- **Server-side tools** upload files to Supabase Storage temporarily. Files are auto-deleted after 1 minute.
+- **Server-side tools** delete temporary files after streaming the result. Abandoned files are eligible for cleanup after 60 seconds.
 - No user accounts or login required for tool usage.
 - No analytics on file contents.
 

@@ -60,6 +60,8 @@ const waitingJobs = [];
 async function processJob(data) {
   activeJobs++;
   try {
+    // A queued request may have been abandoned or removed during a restart.
+    await fs.promises.access(data.inputPathAbs);
     await fs.promises.mkdir(data.jobOutputDir, { recursive: true });
     if (data.kind === 'convert') return await runConvertJob(data);
     if (data.kind === 'compress') return await runCompressJob(data);
@@ -149,13 +151,13 @@ if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
       auth: { persistSession: false },
       global: { fetch: (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(5000) }) }
     });
-    console.log('Supabase client initialized for job logging');
+    console.log('Supabase client initialized for admin authentication');
   } catch (e) {
     console.error('Failed to initialize Supabase client:', e.message);
     supabase = null;
   }
 } else {
-  console.warn('Supabase URL or service role key not set; conversion jobs will not be logged to Supabase');
+  console.warn('Supabase URL or service role key not set; private server metrics unavailable');
 }
 
 const parsedAllowedOrigins = ALLOWED_ORIGINS.split(',').map(o => o.trim()).filter(Boolean);
@@ -261,12 +263,41 @@ const outputDir = path.join(temp, 'outputs');
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 });
 
+const ABANDONED_MS = 60_000;
+const liveRequests = new Set();
+const jobName = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function jobPaths(id) {
+  return [path.join(uploadDir, id), path.join(outputDir, id), path.join(temp, 'lo-profile-' + id)];
+}
+
+// Start tracking before the first disk write. A connected request can legitimately
+// spend more than a minute uploading, waiting in Redis, converting or downloading.
+function trackUpload(req, res, next) {
+  const id = uuidv4();
+  req.conversionId = id;
+  liveRequests.add(id);
+  res.once('close', () => {
+    liveRequests.delete(id);
+    if (!res.writableFinished) {
+      // An aborted request might never reach sendJob's finally block. Retry once
+      // in case a converter was still closing or creating its output.
+      cleanup(...jobPaths(id));
+      setTimeout(() => cleanup(...jobPaths(id)), ABANDONED_MS).unref();
+    }
+  });
+  req.setTimeout(ABANDONED_MS);
+  req.once('end', () => req.setTimeout(0));
+  next();
+}
+
+if (require.main === module) process.umask(0o077);
 initQueueIfConfigured();
 
 // Multer config
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
-    const jobDir = path.join(uploadDir, uuidv4());
+    const jobDir = path.join(uploadDir, req.conversionId);
     req.uploadDirectory = jobDir;
     fs.mkdir(jobDir, { recursive: true }, error => cb(error, jobDir));
   },
@@ -274,8 +305,10 @@ const storage = multer.diskStorage({
     // Bound the basename so output suffixes fit the filesystem and headers.
     const parsed = path.parse(file.originalname);
     const base = parsed.name.replace(/[^a-zA-Z0-9._ -]/g, '_').slice(0, 150).trim() || 'document';
-    const safeName = base + parsed.ext.replace(/[^a-zA-Z0-9.]/g, '_').slice(0, 12);
-    cb(null, safeName);
+    // Only the browser response needs the original name. Use an opaque job
+    // directory and generic filenames on disk, in Redis and in worker logs.
+    req.downloadBase = base;
+    cb(null, 'document' + parsed.ext.replace(/[^a-zA-Z0-9.]/g, '_').slice(0, 12));
   }
 });
 
@@ -324,67 +357,6 @@ async function getDirectoryStats(dirPath) {
   } catch (e) {
     if (e.code !== 'ENOENT') console.error('Error calculating directory stats for', dirPath, e.message);
     return { bytes: 0, files: 0 };
-  }
-}
-
-// Supabase logging helpers (use existing public.file_processing_jobs table)
-async function logJobStart(conversionType, req, jobId) {
-  if (!supabase) return null;
-  try {
-    const inputFiles = [{
-      name: req.file?.originalname || null,
-      size: req.file.size,
-      mimeType: req.file?.mimetype || null,
-    }];
-
-    const parameters = {
-      conversionType,
-      jobId,
-    };
-
-    const { data, error } = await supabase
-      .from('file_processing_jobs')
-      .insert({
-        job_type: conversionType,
-        status: 'processing',
-        input_files: inputFiles,
-        parameters,
-      })
-      .select('id')
-      .single();
-
-    if (error) throw error;
-    return data.id;
-  } catch (e) {
-    console.error(`[${jobId}] Failed to log job start to Supabase:`, e.message);
-    return null;
-  }
-}
-
-async function logJobComplete(dbJobId, status, jobId, outputFiles, errorMessage) {
-  if (!supabase || !dbJobId) return;
-  try {
-    const now = new Date().toISOString();
-    const patch = {
-      status,
-      updated_at: now,
-    };
-
-    if (Array.isArray(outputFiles)) {
-      patch.output_files = outputFiles.map(({ name, size, mimeType }) => ({ name, size, mimeType }));
-    }
-    if (errorMessage) {
-      patch.error_message = errorMessage;
-    }
-
-    const { error } = await supabase
-      .from('file_processing_jobs')
-      .update(patch)
-      .eq('id', dbJobId);
-
-    if (error) throw error;
-  } catch (e) {
-    console.error(`[${jobId}] Failed to log job completion to Supabase:`, e.message);
   }
 }
 
@@ -699,7 +671,6 @@ async function runConvertJob(data) {
   if (!size) throw new Error('Conversion produced an empty file');
   return {
     outputPath, downloadName, contentType: conversion.mimeType,
-    outputMeta: [{ name: downloadName, path: outputPath, size, mimeType: conversion.mimeType }],
   };
 }
 
@@ -742,7 +713,6 @@ async function runCompressJob(data) {
     outputPath: generatedSize < originalSize ? outputPath : inputPathAbs,
     downloadName: outputFileName, contentType: 'application/pdf',
     originalSize, compressedSize, savings,
-    outputMeta: [{ name: outputFileName, path: outputPath, size: compressedSize }],
   };
 }
 
@@ -786,14 +756,13 @@ async function runSplitJob(data) {
 
   const produced = new Set(await fs.promises.readdir(jobOutputDir));
   if (files.some(({ file }) => !produced.has(file))) throw new Error('Split produced incomplete output');
-  const outputMeta = files.map(({ name }) => ({ name }));
   if (files.length === 1) {
     return {
       outputPath: path.join(jobOutputDir, files[0].file), downloadName: files[0].name,
-      contentType: 'application/pdf', outputMeta,
+      contentType: 'application/pdf',
     };
   }
-  return { files, downloadName: `${originalName}_split.zip`, contentType: 'application/zip', outputMeta };
+  return { files, downloadName: `${originalName}_split.zip`, contentType: 'application/zip' };
 }
 
 async function sendJob(req, res, options) {
@@ -813,24 +782,22 @@ async function sendJob(req, res, options) {
     return res.status(400).json({ error: 'Upload a non-empty file in the required format.' });
   }
 
-  // Keep optional database requests off the conversion and download path.
-  const dbJobId = logJobStart(options.conversionType, req, jobId);
-  const logResult = (status, files, message) =>
-    dbJobId.then(id => logJobComplete(id, status, jobId, files, message));
-
   try {
+    if (res.destroyed) return;
     const result = await submitJob({
       ...options, jobId, jobOutputDir, userProfile, inputPathAbs, originalName,
     });
     if (res.destroyed) throw new Error('Client disconnected');
     if (result.error) {
-      logResult('failed', null, result.error);
       return res.status(result.status).json({ error: result.error });
     }
 
+    res.setTimeout(ABANDONED_MS);
+    const displayName = name => name.replace(/^document/, () => req.downloadBase);
+    const downloadName = displayName(result.downloadName);
     res.setHeader('Content-Type', result.contentType);
-    res.setHeader('Content-Disposition', `attachment; filename="${result.downloadName}"`);
-    res.setHeader('X-Original-Name', result.downloadName);
+    res.setHeader('Content-Disposition', `attachment; filename="${downloadName}"`);
+    res.setHeader('X-Original-Name', downloadName);
     if (options.kind === 'compress') {
       res.setHeader('X-Original-Size', String(result.originalSize));
       res.setHeader('X-Compressed-Size', String(result.compressedSize));
@@ -843,16 +810,15 @@ async function sendJob(req, res, options) {
       archive.on('warning', error => archive.destroy(error));
       const sent = pipeline(archive, res);
       for (const { file, name } of result.files) {
-        archive.file(path.join(jobOutputDir, file), { name });
+        archive.file(path.join(jobOutputDir, file), { name: displayName(name) });
       }
       await Promise.all([sent, archive.finalize()]);
     } else {
       await pipeline(fs.createReadStream(result.outputPath), res);
     }
-    logResult('completed', result.outputMeta, null);
   } catch (error) {
+    if (res.destroyed) return;
     console.error(`[${jobId}] ${options.conversionType} failed:`, error.message);
-    logResult('failed', null, 'Conversion failed');
     if (!res.headersSent && !res.destroyed) {
       if (error.message === 'Conversion queue unavailable') {
         return res.status(503).json({ error: 'Conversion queue unavailable. Please try again shortly.' });
@@ -864,7 +830,7 @@ async function sendJob(req, res, options) {
   }
 }
 
-app.post('/compress-pdf', authorizeConversion, upload.single('file'), (req, res) => {
+app.post('/compress-pdf', authorizeConversion, trackUpload, upload.single('file'), (req, res) => {
   const level = req.body?.level || req.query.level || 'recommended';
   if (!['extreme', 'recommended', 'less'].includes(level)) {
     if (req.file) cleanup(path.dirname(req.file.path));
@@ -873,7 +839,7 @@ app.post('/compress-pdf', authorizeConversion, upload.single('file'), (req, res)
   return sendJob(req, res, { kind: 'compress', conversionType: 'compress-pdf', level });
 });
 
-app.post('/split-pdf', authorizeConversion, upload.single('file'), (req, res) => {
+app.post('/split-pdf', authorizeConversion, trackUpload, upload.single('file'), (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
   let ranges;
   try {
@@ -892,7 +858,7 @@ app.post('/split-pdf', authorizeConversion, upload.single('file'), (req, res) =>
   });
 });
 
-app.post('/convert/:type', authorizeConversion, upload.single('file'), (req, res) => {
+app.post('/convert/:type', authorizeConversion, trackUpload, upload.single('file'), (req, res) => {
   const conversionType = req.params.type;
   if (!Object.hasOwn(conversionMap, conversionType)) {
     if (req.file) cleanup(path.dirname(req.file.path));
@@ -910,15 +876,18 @@ function cleanup(...dirs) {
   }
 }
 
+// Fallback for crashes, interrupted uploads and failed filesystem removals.
+// Only remove service-owned UUID directories, never unrelated files in /tmp.
 async function cleanStale(base, prefix = '') {
-  const cutoff = Date.now() - 3600000;
-  const entries = await fs.promises.readdir(base, { withFileTypes: true });
-  for (const entry of entries) {
+  const cutoff = Date.now() - ABANDONED_MS;
+  for (const entry of await fs.promises.readdir(base, { withFileTypes: true })) {
     if (!entry.isDirectory() || !entry.name.startsWith(prefix)) continue;
+    const id = entry.name.slice(prefix.length);
+    if (!jobName.test(id) || liveRequests.has(id)) continue;
     const dir = path.join(base, entry.name);
     try {
-      if ((await fs.promises.stat(dir)).mtimeMs < cutoff) {
-        await fs.promises.rm(dir, { recursive: true, force: true });
+      if ((await fs.promises.lstat(dir)).mtimeMs <= cutoff && !liveRequests.has(id)) {
+        await fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 2 });
       }
     } catch (error) {
       if (error.code !== 'ENOENT') console.error('Periodic cleanup error:', error.message);
@@ -926,10 +895,21 @@ async function cleanStale(base, prefix = '') {
   }
 }
 
-setInterval(() => {
-  Promise.all([cleanStale(uploadDir), cleanStale(outputDir), cleanStale(temp, 'lo-profile-')])
-    .catch(error => console.error('Periodic cleanup error:', error.message));
-}, 30 * 60 * 1000).unref();
+let sweepTimer;
+app.once('shutdown', () => {
+  clearTimeout(sweepTimer);
+  sweepTimer = null;
+});
+async function sweep() {
+  try {
+    await Promise.all([cleanStale(uploadDir), cleanStale(outputDir), cleanStale(temp, 'lo-profile-')]);
+  } catch (error) {
+    console.error('Periodic cleanup error:', error.message);
+  } finally {
+    if (sweepTimer !== null) sweepTimer = setTimeout(sweep, 1000).unref();
+  }
+}
+void sweep();
 
 // Error handling
 app.use((err, req, res, next) => {

@@ -32,6 +32,35 @@ class ConversionTests(unittest.TestCase):
         with urlopen(req, timeout=150) as response:
             return response.read(), response.headers
 
+    def test_abandoned_artifacts(self):
+        import tempfile
+        import time
+        import uuid
+        from pathlib import Path
+        from unittest.mock import patch
+        import app
+
+        with tempfile.TemporaryDirectory() as tmp, patch.object(app, "UPLOAD_DIR", tmp), patch.object(app, "OUTPUT_DIR", tmp):
+            root = Path(tmp)
+            active = app.start_job()
+            active_file = root / (active + "_input.pdf")
+            fresh_file = root / (str(uuid.uuid4()) + "_output.docx")
+            unrelated = root / "unrelated.pdf"
+            stale_file = root / (str(uuid.uuid4()) + "_output.xlsx")
+            images = root / (str(uuid.uuid4()) + "abcdefgh")
+            images.mkdir()
+            (images / "page.png").touch()
+            for item in [active_file, fresh_file, unrelated, stale_file]:
+                item.touch()
+            old = time.time() - 61
+            for item in [active_file, unrelated, stale_file, images]:
+                os.utime(item, (old, old))
+            app.sweep_abandoned()
+            self.assertTrue(all(item.exists() for item in [active_file, fresh_file, unrelated]))
+            self.assertFalse(stale_file.exists() or images.exists())
+            app.cleanup_files(active, active_file)
+            self.assertFalse(active_file.exists())
+
     def test_extract_each_page(self):
         ranges = [{"from": n, "to": n} for n in range(1, 4)]
         body, headers = self.post("split-pdf", ranges=json.dumps(ranges))
