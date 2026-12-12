@@ -111,7 +111,7 @@ Output goes to `dist/`. The build uses code-splitting — each page is a separat
 ### Frontend (AWS Amplify)
 
 1. Connect your GitHub repo in the [AWS Amplify Console](https://console.aws.amazon.com/amplify)
-2. Amplify auto-detects `amplify.yml` for build settings
+2. In Amplify build settings, run `npm ci` and `npm run build` and publish `dist/`.
 3. Add environment variables in **App settings → Environment variables**
 4. Add a **SPA rewrite rule** in Rewrites and Redirects:
    - Source: `</^[^.]+$|\.(?!(css|gif|ico|jpg|js|png|txt|svg|woff|woff2|ttf|map|json|webp|xml|mjs)$)([^.]+$)/>`
@@ -119,28 +119,36 @@ Output goes to `dist/`. The build uses code-splitting — each page is a separat
    - Type: `200 (Rewrite)`
 5. Connect your custom domain (`pdfghar.in`) in Domain Management
 
-### Backend API (Docker on AWS Lightsail)
+### GitHub Actions and SSH deployment
+
+[PDF Ghar CI/CD](.github/workflows/ci-cd.yml) builds the frontend and checks the API on pushes to `testing` and `main`, pull requests into `main`, and manual runs. API or workflow changes also start the Docker stack on the runner and convert a sample HTML file to PDF through HTTPS. Amplify still publishes the frontend.
+
+The SSH job updates an **existing** Docker Compose installation on Lightsail. It runs only after CI passes on `main`, for API or workflow changes or a manual run. Deployment starts disabled.
+
+1. Verify the server already runs the `libreoffice-api` and `python-api` containers. The SSH user needs write access to the API files, Docker Compose v2 with `--wait`, Bash, Python 3, curl and flock. The API directory must contain `docker-compose.yml`, the other API files and a private `.env` with `API_KEY` and `REDIS_PASSWORD`. Keep the certificate for `api.pdfghar.in` under `/etc/letsencrypt/live/api.pdfghar.in/`.
+2. Add a dedicated deployment public key to the server user's `~/.ssh/authorized_keys`. The GitHub runner must be able to reach the SSH port. A key for the server to clone from GitHub handles the opposite direction.
+3. In **Settings → Secrets and variables → Actions**, add these repository secrets. Never commit private keys or the server `.env`.
+
+| Secret | Value |
+| --- | --- |
+| `SSH_HOST` | Server DNS name or IP address without a URL scheme |
+| `SSH_PRIVATE_KEY` | Complete matching private key with line breaks, usable without an interactive passphrase |
+| `SSH_KNOWN_HOSTS` | Verified OpenSSH known_hosts entry for the same host and port |
+| `SSH_USER` | Optional, defaults to `ubuntu` |
+| `SSH_PORT` | Optional, defaults to `22` |
+
+For example, when connecting to `api.pdfghar.in` on port 22, get the host entry from the **trusted Lightsail console** on that server.
 
 ```bash
-# On your Lightsail instance
-cd ~/libreoffice-api
-
-# Configure environment
-cat > .env << 'EOF'
-API_KEY=your-api-key
-ALLOWED_ORIGINS=https://pdfghar.in,http://localhost:8080
-PYTHON_API_URL=http://python-api:3001
-EOF
-
-# Start services
-docker compose up -d
+awk '{print "api.pdfghar.in " $1 " " $2}' /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
-This starts: Redis, LibreOffice API (Node), Python API (Flask), and Nginx.
+Use the exact `SSH_HOST` value instead of the example hostname. For a custom port, use `[hostname]:port` as the first field.
 
-### HTTPS Requirement
+4. In the **Variables** tab, set `DEPLOY_PATH` if the Compose directory differs from `/home/ubuntu`. Set the repository variable `DEPLOY_ENABLED` to `true` only when ready to deploy.
+5. Open **Actions → PDF Ghar CI/CD → Run workflow**, select `main` and run it. Check the deploy job and `https://api.pdfghar.in/health`. Set `DEPLOY_ENABLED` to `false` to pause future deployments.
 
-If the frontend is served over HTTPS, the API must also be HTTPS. Otherwise browsers block mixed-content requests. Set up SSL on your API server using Let's Encrypt/Certbot with nginx.
+The job transfers only the listed API files and [deployment script](.github/deploy-api.sh). It builds in a temporary directory, retains server credentials and volumes, and recreates Nginx after the API containers become healthy. Expect a brief interruption. If activation or the HTTPS check fails, it attempts to restore the previous files and image tags.
 
 ## Scripts
 
