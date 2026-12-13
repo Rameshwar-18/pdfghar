@@ -1,3 +1,5 @@
+import { serverLimit } from "./uploads";
+
 // Both the document and the private admin session must go to a secure endpoint.
 export function getApiBaseUrl() {
   const configured = (import.meta.env.VITE_LIBREOFFICE_API_URL || '').trim();
@@ -26,7 +28,7 @@ export type ConversionType =
 
 async function checked(response: Response) {
   if (response.ok) return response;
-  const message = response.status === 413 ? 'Maximum file size is 25 MB.' :
+  const message = response.status === 413 ? 'Maximum file size is ' + serverLimit.label + '.' :
     response.status === 429 ? 'Too many conversions. Try again later.' :
     `Conversion failed (${response.status})`;
   const data = await response.json().catch(() => null);
@@ -67,6 +69,9 @@ function monitor(base: string, ticket: string, size: number, transfer: Transfer)
 }
 
 export async function postFile(route: UploadRoute, file: File, fields: Record<string, string> = {}, transfer?: Transfer) {
+  if (file.size > serverLimit.options.maxSize) {
+    throw new Error('Maximum file size is ' + serverLimit.label + '.');
+  }
   const timeout = (ms: number) => AbortSignal.any([AbortSignal.timeout(ms), ...(transfer ? [transfer.signal] : [])]);
   const base = getApiBaseUrl();
   // One ticket per operation, kept in memory only. Never follow redirects with a document.

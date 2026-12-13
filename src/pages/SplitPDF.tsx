@@ -6,7 +6,7 @@ import { Upload, Scissors, Plus, Trash2, X, File as FileIcon, Loader2 } from "lu
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
-import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
+import { serverLimit } from "@/lib/uploads";
 import { postFile } from "@/lib/libreofficeApi";
 import { downloadFile } from "@/lib/conversionUtils";
 
@@ -35,12 +35,11 @@ const SplitPDF = () => {
       setOffset(0);
       setMergeRanges(false);
     },
-    onDropRejected: onFilesRejected,
+    ...serverLimit.options,
     disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
     multiple: false,
     maxFiles: 1,
-    maxSize: MAX_FILE_SIZE,
     noClick: true,
     noKeyboard: true,
   });
@@ -146,7 +145,7 @@ const SplitPDF = () => {
                   Select PDF files
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: {serverLimit.label} per file</p>
                 <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
               </div>
             </div>

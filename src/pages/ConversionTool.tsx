@@ -6,7 +6,7 @@ import { Download, Upload, File as FileIcon, X } from "lucide-react";
 import { useDropzone, type Accept } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { convertJPGToPDF, convertPDFToJPG, downloadFile, downloadMultipleFiles } from "@/lib/conversionUtils";
-import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
+import { browserLimit, serverLimit } from "@/lib/uploads";
 import { convertWithLibreOffice, type ConversionType } from "@/lib/libreofficeApi";
 import type { PdfOperation } from "@/lib/pdfOperations";
 
@@ -60,18 +60,6 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
     setFiles(prev => isMultiple ? [...prev, ...acceptedFiles] : acceptedFiles);
   }, [files.length, isMultiple, maxFiles, toast]);
 
-  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop,
-    accept: getFileTypesMap(),
-    multiple: isMultiple,
-    maxFiles,
-    disabled: isProcessing,
-    onDropRejected: onFilesRejected,
-    maxSize: MAX_FILE_SIZE,
-    noClick: true,
-    noKeyboard: true,
-  });
-
   const getFileTypeLabel = () => {
     if (inputFormat.includes('docx') || inputFormat.includes('word')) return 'Word';
     if (inputFormat.includes('pptx') || inputFormat.includes('powerpoint')) return 'PowerPoint';
@@ -101,6 +89,18 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
     if (inputFormat.includes('html') && outputFormat === 'PDF') return 'html-to-pdf';
     return null;
   };
+
+  const limit = getConversionType() ? serverLimit : browserLimit;
+  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+    onDrop,
+    accept: getFileTypesMap(),
+    multiple: isMultiple,
+    maxFiles,
+    disabled: isProcessing,
+    ...limit.options,
+    noClick: true,
+    noKeyboard: true,
+  });
 
   const getSuccessMessage = (): string => {
     if (inputFormat.includes('pdf') && outputFormat === 'DOCX') return 'Converted PDF to Word document (DOCX)';
@@ -230,7 +230,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 <p className="text-muted-foreground text-sm">
                   or drop {getFileTypeLabel()}s here
                 </p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: {limit.label} per file</p>
                 {getConversionType() && <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>}
               </div>
             </div>

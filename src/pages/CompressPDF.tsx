@@ -6,7 +6,7 @@ import { Download, Upload, File as FileIcon, X, CheckCircle2 } from "lucide-reac
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
-import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
+import { serverLimit } from "@/lib/uploads";
 import { postFile } from "@/lib/libreofficeApi";
 import { downloadFile } from "@/lib/conversionUtils";
 
@@ -43,10 +43,9 @@ const CompressPDF = () => {
       setFile(selected);
       setResult(null);
     },
-    onDropRejected: onFilesRejected,
+    ...serverLimit.options,
     disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
-    maxSize: MAX_FILE_SIZE,
     multiple: false,
     maxFiles: 1,
     noClick: true,
@@ -115,7 +114,7 @@ const CompressPDF = () => {
                   Select PDF files
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: {serverLimit.label} per file</p>
                 <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
               </div>
             </div>

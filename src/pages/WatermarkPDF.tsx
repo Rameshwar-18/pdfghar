@@ -6,7 +6,7 @@ import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { watermarkPDF, WatermarkConfig } from "@/lib/pdfOperations";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
-import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
+import { browserLimit } from "@/lib/uploads";
 
 type Position = WatermarkConfig["position"];
 
@@ -61,11 +61,10 @@ const WatermarkPDF = () => {
     onDropAccepted: ([selected]) => {
       setFile(selected);
     },
-    onDropRejected: onFilesRejected,
+    ...browserLimit.options,
     disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
     multiple: false,
-    maxSize: MAX_FILE_SIZE,
     noClick: true,
     noKeyboard: true,
   });
@@ -154,7 +153,7 @@ const WatermarkPDF = () => {
                   Select PDF file
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDF here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: {browserLimit.label} per file</p>
               </div>
             </div>
           </div>

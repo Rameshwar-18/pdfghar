@@ -6,7 +6,7 @@ import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { rotatePDF } from "@/lib/pdfOperations";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
-import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
+import { browserLimit } from "@/lib/uploads";
 
 type RotationDirection = "right" | "left";
 
@@ -21,12 +21,11 @@ const RotatePDF = () => {
       setFile(selected);
       setDirection("right");
     },
-    onDropRejected: onFilesRejected,
+    ...browserLimit.options,
     disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
     multiple: false,
     maxFiles: 1,
-    maxSize: MAX_FILE_SIZE,
     noClick: true,
     noKeyboard: true,
   });
@@ -84,7 +83,7 @@ const RotatePDF = () => {
                   Select PDF files
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: {browserLimit.label} per file</p>
               </div>
             </div>
           </div>

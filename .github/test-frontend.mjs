@@ -46,12 +46,33 @@ try {
   await page.locator('#tools a[href]').first().waitFor();
   const tools = await page.locator('#tools a[href]').evaluateAll(links => links.map(a => a.pathname));
   assert.equal(new Set(tools).size, 16);
+  const browserTools = new Set(['/merge-pdf', '/rotate-pdf', '/watermark-pdf',
+    '/unlock-pdf', '/jpg-to-pdf', '/pdf-to-jpg']);
   const descriptions = new Set();
   await page.setViewportSize({ width: 375, height: 812 });
   for (const path of tools) {
     console.log('Checking', path);
     await page.goto(path);
     await page.locator('input[type=file]').first().waitFor({ state: 'attached' });
+    const mb = browserTools.has(path) ? 50 : 25;
+    await page.getByText('Max file size: ' + mb + ' MB per file', { exact: true }).waitFor();
+    const input = page.locator('input[type=file][tabindex="-1"]').first();
+    // Construct files in Chrome to avoid transferring large buffers over Playwright.
+    const select = extra => input.evaluate((element, { size, extra }) => {
+      const types = element.accept.split(',');
+      const extension = types.find(t => t.startsWith('.'));
+      const file = new File([new Uint8Array(size + extra)], (extra ? 'over' : 'exact') + extension,
+        { type: types[0] });
+      const files = new DataTransfer();
+      files.items.add(file);
+      element.files = files.files;
+      element.dispatchEvent(new Event('change', { bubbles: true }));
+      return file.name;
+    }, { size: mb * 1024 * 1024, extra });
+    await select(1);
+    await page.getByText('The maximum file size is ' + mb + ' MB.', { exact: true }).first().waitFor();
+    const name = await select(0);
+    await page.getByText(name, { exact: true }).first().waitFor();
     descriptions.add(await page.locator('meta[name=description]').getAttribute('content'));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path);
   }

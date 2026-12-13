@@ -767,7 +767,7 @@ All errors return JSON:
 - The public health check requires no credentials. Never put a reusable API key in a browser build.
 - CORS restricts requests to allowed origins only.
 - Rate limiting prevents abuse (500 req/15min global, 80 req/15min for heavy operations).
-- File size limited to 25MB.
+- Server tools accept up to 25 MB per file. Merge, Rotate, Watermark, Unlock, PDF to JPG and JPG to PDF run in the browser and accept up to 50 MB per file.
 - HTTPS enforced on both frontend and API via Let's Encrypt.
 
 ### Infrastructure Security
