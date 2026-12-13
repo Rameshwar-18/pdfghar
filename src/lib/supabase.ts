@@ -4,11 +4,11 @@ const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
 // Only the dashboard and issue reports depend on Supabase.
-function configureDatabase() {
+export function configureDatabase(autoRefreshToken = true) {
   if (!supabaseUrl || !supabaseAnonKey) return null
   try {
     return createClient(supabaseUrl, supabaseAnonKey, {
-      auth: { persistSession: false, detectSessionInUrl: false }
+      auth: { persistSession: false, detectSessionInUrl: false, autoRefreshToken }
     })
   } catch {
     console.warn('Supabase configuration is invalid. Reporting and admin tools are unavailable.')
