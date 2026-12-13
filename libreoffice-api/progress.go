@@ -62,6 +62,9 @@ func record(route string, start time.Time, err error) {
 		completed.Add(1)
 	}
 	log.Printf("route=%s outcome=%s conversion_ms=%d", route, outcome, ms)
+	if outcome != "cancelled" {
+		queueStatistic(route, ms, err == nil)
+	}
 }
 
 var cpu atomic.Int64

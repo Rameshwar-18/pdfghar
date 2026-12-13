@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -90,7 +91,44 @@ func admin(w http.ResponseWriter, r *http.Request) {
 	}
 	// Preserve the historical wire key for existing dashboards.
 	reply(w, 200, object{"status": status, "checkedAt": time.Now().UTC(), "overallResponseTimeMs": time.Since(start).Milliseconds(),
-		"metrics":   metrics(),
+		"metrics": metrics(), "host": hostResources(), "droppedStats": dropped.Load(),
 		"nodeApi":   object{"service": "libreoffice-api", "status": "ok", "uptimeSeconds": int(time.Since(started).Seconds()), "memoryMb": rss * int64(os.Getpagesize()) >> 20, "activeJobs": running.Load(), "concurrency": concurrency},
 		"pythonApi": py, "storage": object{"uploadDir": up, "outputDir": out, "totalBytes": a + b}})
+}
+
+func cpuTicks() (uint64, uint64) {
+	raw, _ := os.ReadFile("/proc/stat")
+	var user, nice, system, idle, wait, irq, soft, steal uint64
+	if n, _ := fmt.Sscanf(string(raw), "cpu %d %d %d %d %d %d %d %d", &user, &nice, &system, &idle, &wait, &irq, &soft, &steal); n != 8 {
+		return 0, 0
+	}
+	return user + nice + system + idle + wait + irq + soft + steal, idle + wait
+}
+
+func hostResources() object {
+	result := object{}
+	total, idle := cpuTicks()
+	raw, _ := os.ReadFile("/proc/meminfo")
+	var ram, available uint64
+	for _, line := range strings.Split(string(raw), "\n") {
+		if strings.HasPrefix(line, "MemTotal:") {
+			fmt.Sscanf(line, "MemTotal: %d", &ram)
+		}
+		if strings.HasPrefix(line, "MemAvailable:") {
+			fmt.Sscanf(line, "MemAvailable: %d", &available)
+		}
+	}
+	if ram >= available && available > 0 {
+		result["ramTotal"], result["ramUsed"] = ram*1024, (ram-available)*1024
+	}
+	var disk syscall.Statfs_t
+	if syscall.Statfs("/", &disk) == nil && disk.Blocks > 0 {
+		result["diskTotal"], result["diskUsed"] = disk.Blocks*uint64(disk.Bsize), (disk.Blocks-disk.Bfree)*uint64(disk.Bsize)
+	}
+	time.Sleep(250 * time.Millisecond)
+	t, i := cpuTicks()
+	if total > 0 && t > total && i >= idle && i-idle <= t-total {
+		result["cpuPercent"] = 100 - float64(i-idle)*100/float64(t-total)
+	}
+	return result
 }

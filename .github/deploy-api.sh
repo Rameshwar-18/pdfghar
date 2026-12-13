@@ -13,11 +13,8 @@ live=$PWD
 exec 9>.pdfghar-deploy.lock
 flock -n 9 || { echo "Another deployment is in progress" >&2; exit 1; }
 
-# Keep disabled Supabase logging off even if the host .env contains dormant credentials.
-db_enabled=$(docker exec libreoffice-api sh -c 'if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SERVICE_ROLE_KEY" ]; then echo true; else echo false; fi')
-if [[ "$db_enabled" != true ]]; then
-  export SUPABASE_URL='' SUPABASE_SERVICE_ROLE_KEY=''
-fi
+# Use the live server's .env, never the previous container's stale configuration.
+unset SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY
 
 compose=(docker compose --env-file "$PWD/.env" -f "$PWD/docker-compose.yml")
 project=$("${compose[@]}" config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')
@@ -27,6 +24,9 @@ candidate=(docker compose -p "$project" --env-file "$PWD/.env" -f "$src/docker-c
 "${candidate[@]}" config --format json | python3 -c '
 import json, sys
 services = json.load(sys.stdin)["services"]
+env = services["libreoffice-api"]["environment"]
+if not env.get("SUPABASE_URL","").startswith("https://") or not env.get("SUPABASE_SERVICE_ROLE_KEY"):
+    sys.exit("Configure Supabase on the server for admin monitoring and conversion statistics")
 key = services["libreoffice-api"]["environment"]["SERVER_API_KEY"]
 password = services["redis"]["healthcheck"]["test"][3]
 if not password or password.startswith(("change-this", "your-strong-")):

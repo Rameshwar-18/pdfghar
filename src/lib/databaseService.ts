@@ -179,6 +179,18 @@ export class DatabaseService {
     return data || [];
   }
 
+  async jobPage(page: number, since: string | null, search: string, status: string) {
+    let query = this.supabase.from('file_processing_jobs').select('*', { count: 'exact' })
+      .order('created_at', { ascending: false }).order('id', { ascending: false });
+    if (since) query = query.gte('created_at', since);
+    if (search) query = query.ilike('job_type', '%' + search.replace(/[\\%_]/g, '\\$&') + '%');
+    if (status === 'pending') query = query.in('status', ['pending', 'processing']);
+    else if (status !== 'all') query = query.eq('status', status);
+    const { data, count, error } = await query.range(page * 20, page * 20 + 19);
+    if (error) throw error;
+    return { rows: (data ?? []) as ConversionJob[], count: count ?? 0 };
+  }
+
   // Get job statistics
   async getJobStats(): Promise<{
     total: number;

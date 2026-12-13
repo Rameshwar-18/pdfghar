@@ -231,3 +231,29 @@ func TestProgressAndCapacity(t *testing.T) {
 		t.Fatal("queue limit ignored")
 	}
 }
+
+func TestStatisticsPrivacy(t *testing.T) {
+	reports = make(chan statistic, 2)
+	defer func() { reports = nil }()
+	queueStatistic("private.pdf", 100, true)
+	queueStatistic("convert/pdf-to-docx", 321, true)
+	queueStatistic("compress-pdf", 42, false)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var row object
+		if r.Method != "POST" || r.URL.Path != "/rest/v1/file_processing_jobs" || r.Header.Get("apikey") != "private" || json.NewDecoder(r.Body).Decode(&row) != nil || len(row) != 5 || row["job_type"] != "pdf-to-docx" || row["status"] != "completed" || row["processing_time_ms"] != float64(321) || row["id"] == nil || row["created_at"] == nil {
+			t.Error("Unexpected statistics payload")
+		}
+		w.WriteHeader(201)
+	}))
+	defer server.Close()
+	if len(reports) != 2 || !postStatistic(server.URL, "private", <-reports) || (<-reports).Status != "failed" {
+		t.Fatal("statistics delivery failed")
+	}
+}
+
+func TestHostResources(t *testing.T) {
+	m := hostResources()
+	if m["diskTotal"] == nil || m["ramTotal"] == nil || m["cpuPercent"] == nil {
+		t.Fatal("missing resources", m)
+	}
+}

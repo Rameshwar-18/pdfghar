@@ -82,6 +82,12 @@ function errorMessage(error: unknown) {
 export const AdminDashboard = () => {
   const supabase = requireSupabase();
   const [jobs, setJobs] = useState<ConversionJob[]>([]);
+  const [history, setHistory] = useState<ConversionJob[]>([]);
+  const [page, setPage] = useState(0);
+  const [matches, setMatches] = useState(0);
+  const [allDates, setAllDates] = useState(false);
+  const [pageState, setPageState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const pages = Math.max(1, Math.ceil(matches / 20));
   const [recentFiles, setRecentFiles] = useState<FileMetadata[]>([]);
   const [jobStats, setJobStats] = useState({
     total: 0,
@@ -152,6 +158,8 @@ export const AdminDashboard = () => {
   const [apiHealth, setApiHealth] = useState<{
     loading: boolean;
     lastChecked: string | null;
+    host?: { cpuPercent?: number; ramTotal?: number; ramUsed?: number; diskTotal?: number; diskUsed?: number };
+    droppedStats?: number;
     error: string | null;
     metrics?: { cpuPercent: number; containerMB: number; completed: number; failed: number; averageMs: number; rejected: number; inFlight: number; capacity: number };
     nodeApi: {
@@ -274,6 +282,8 @@ export const AdminDashboard = () => {
         lastChecked: new Date().toISOString(),
         error: null,
         metrics: data.metrics,
+        host: data.host,
+        droppedStats: data.droppedStats,
         nodeApi: data.nodeApi || null,
         pythonApi: data.pythonApi || null,
         storage: data.storage
@@ -300,6 +310,7 @@ export const AdminDashboard = () => {
       console.error('Failed to load API health:', error);
       setApiHealth((prev) => ({
         ...prev,
+        host: undefined, metrics: undefined, storage: undefined, nodeApi: null, pythonApi: null,
         loading: false,
         error: error instanceof Error ? error.message : 'Failed to load API health',
         lastChecked: new Date().toISOString(),
@@ -313,7 +324,44 @@ export const AdminDashboard = () => {
     }
   }, [supabase]);
 
-  useEffect(() => { void fetchApiHealth(); }, [fetchApiHealth]);
+  useEffect(() => {
+    void fetchApiHealth();
+    const timer = setInterval(() => {
+      if (!document.hidden && (autoRefresh || selectedTab === 'lightsail')) void fetchApiHealth();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [fetchApiHealth, autoRefresh, selectedTab]);
+
+  useEffect(() => {
+    setPage(0);
+    setSelectedJobs([]);
+  }, [selectedTimeRange, searchTerm, statusFilter, allDates]);
+
+  useEffect(() => {
+    if (selectedTab !== 'jobs') return;
+    let active = true;
+    setPageState('loading');
+    const timer = setTimeout(async () => {
+      const hours = { '1h': 1, '24h': 24, '7d': 168, '30d': 720 }[selectedTimeRange];
+      const since = allDates ? null : new Date(Date.now() - hours * 3600000).toISOString();
+      try {
+        const result = await databaseService.jobPage(page, since, searchTerm.trim(), statusFilter);
+        if (!active) return;
+        setHistory(result.rows);
+        setMatches(result.count);
+        setPageState('ready');
+        if (page && !result.rows.length) setPage(0);
+      } catch {
+        if (active) {
+          setHistory([]);
+          setMatches(0);
+          setPageState('error');
+          if (page) setPage(0);
+        }
+      }
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [selectedTab, page, selectedTimeRange, searchTerm, statusFilter, allDates, jobs]);
 
   // Save settings to localStorage whenever they change
   useEffect(() => {
@@ -361,31 +409,43 @@ export const AdminDashboard = () => {
 
   // Real-time data calculation from database
   useEffect(() => {
-    const calculateRealTimeMetrics = () => {
-      if (jobs.length === 0) return;
+    let active = true;
+    const calculateRealTimeMetrics = async () => {
 
       const now = Date.now();
       const rangeMinutesMap = { '1h': 60, '24h': 1440, '7d': 10080, '30d': 43200 } as const;
       const rangeMinutes = rangeMinutesMap[selectedTimeRange];
       const rangeStart = new Date(now - rangeMinutes * 60 * 1000);
-      const rangeJobs = jobs.filter(job => new Date(job.created_at) >= rangeStart);
+      // Count the full time window independently of the current history page.
+      let totalJobs = 0, failedJobs = 0, timed = 0, elapsed = 0;
+      while (active) {
+        const { data, error } = await supabase.from('file_processing_jobs')
+          .select('status,processing_time_ms')
+          .gte('created_at', rangeStart.toISOString()).lte('created_at', new Date(now).toISOString())
+          .order('created_at').order('id').range(totalJobs, totalJobs + 499);
+        if (error || !active) return;
+        for (const row of data) {
+          totalJobs++;
+          if (row.status === 'failed') failedJobs++;
+          if (row.status === 'completed' && row.processing_time_ms != null) {
+            timed++;
+            elapsed += row.processing_time_ms;
+          }
+        }
+        if (data.length < 500) break;
+      }
 
       // Calculate conversions per minute in selected range
-      const conversionsPerMinute = rangeJobs.length / rangeMinutes;
+      const conversionsPerMinute = totalJobs / rangeMinutes;
 
       // Calculate average processing time for completed jobs
-      const completedJobs = rangeJobs.filter(job => job.status === 'completed' && job.processing_time_ms);
-      const averageProcessingTime = completedJobs.length > 0 
-        ? completedJobs.reduce((sum, job) => sum + (job.processing_time_ms || 0), 0) / completedJobs.length
-        : 0;
+      const averageProcessingTime = timed ? elapsed / timed : 0;
 
       // Calculate error rate
-      const totalJobs = rangeJobs.length;
-      const failedJobs = rangeJobs.filter(job => job.status === 'failed').length;
       const errorRate = totalJobs > 0 ? (failedJobs / totalJobs) * 100 : 0;
 
       setRealTimeData({
-        conversionsPerMinute: Math.round(conversionsPerMinute * 10) / 10,
+        conversionsPerMinute: Number(conversionsPerMinute.toPrecision(3)),
         averageProcessingTime: Math.round(averageProcessingTime),
         errorRate: Math.round(errorRate * 10) / 10
       });
@@ -393,9 +453,9 @@ export const AdminDashboard = () => {
 
     calculateRealTimeMetrics();
     
-    const interval = setInterval(calculateRealTimeMetrics, 10000); // Update every 10 seconds
-    return () => clearInterval(interval);
-  }, [jobs, selectedTimeRange]);
+    const interval = setInterval(calculateRealTimeMetrics, 60000);
+    return () => { active = false; clearInterval(interval); };
+  }, [jobs, selectedTimeRange, supabase]);
 
   const checkDatabaseHealth = useCallback(async () => {
     const startTime = Date.now();
@@ -668,7 +728,7 @@ export const AdminDashboard = () => {
         for (const jobId of selectedJobs) {
           try {
             // Get job details first
-            const job = jobs.find(j => j.id === jobId);
+            const job = history.find(j => j.id === jobId);
             if (job) {
               await deleteJobFiles(job);
 
@@ -978,7 +1038,7 @@ export const AdminDashboard = () => {
             }
           } else if (payload.eventType === 'INSERT') {
             const newRecord = payload.new as ConversionJob;
-            addNotification('info', 'New Job Created', `New job "${newRecord.job_type}" has been created and is pending.`);
+            addNotification('info', 'Conversion recorded', `${newRecord.job_type} · ${newRecord.status}`);
           }
 
           // Refresh data when jobs change
@@ -1080,14 +1140,9 @@ export const AdminDashboard = () => {
     return new Date(now - 30 * 24 * 60 * 60 * 1000);
   })();
 
-  const jobsInSelectedRange = jobs.filter(job => new Date(job.created_at) >= rangeStartBySelection);
   const filesInSelectedRange = recentFiles.filter(file => new Date(file.created_at) >= rangeStartBySelection);
 
-  const filteredJobs = jobsInSelectedRange.filter(job => {
-    const matchesSearch = job.job_type.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || job.status === statusFilter || (statusFilter === 'pending' && job.status === 'processing');
-    return matchesSearch && matchesStatus;
-  });
+  const filteredJobs = pageState === 'ready' ? history : [];
 
   const filteredFiles = filesInSelectedRange.filter(file => {
     const matchesSearch = file.file_name.toLowerCase().includes(searchTerm.toLowerCase());
@@ -1251,7 +1306,7 @@ export const AdminDashboard = () => {
                  </button>
                  
                  <button
-                   onClick={loadDashboardData}
+                   onClick={() => { void loadDashboardData(); void fetchApiHealth(); }}
                    className="p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
                    title="Refresh Data"
                  >
@@ -1272,8 +1327,8 @@ export const AdminDashboard = () => {
               {[
                 { id: 'overview', label: 'Overview', icon: BarChart3, count: jobStats.total },
                 { id: 'issues', label: 'Issues', icon: AlertTriangle, count: reportedIssues.filter((i) => i.status === 'open').length },
-                { id: 'lightsail', label: 'Lightsail', icon: Monitor },
-                { id: 'jobs', label: 'Jobs', icon: Database, count: jobs.length },
+                { id: 'lightsail', label: 'Server health', icon: Monitor },
+                { id: 'jobs', label: 'Jobs', icon: Database, count: jobStats.total },
                 { id: 'files', label: 'Files', icon: FileText, count: recentFiles.length },
                 { id: 'settings', label: 'Settings', icon: Settings }
               ].map((tab) => (
@@ -1340,10 +1395,32 @@ export const AdminDashboard = () => {
       <div className="container mx-auto px-4 py-6 bg-gray-50 dark:bg-gray-900">
         {selectedTab === 'overview' && (
           <div className="space-y-6">
-            {/* Existing overview content (stats, activity, etc.) stays below */}
+            {apiHealth.error && <p role="alert" className="text-destructive">{apiHealth.error}</p>}
           </div>
         )}
 
+        {(selectedTab === 'overview' || selectedTab === 'lightsail') && apiHealth.host && (
+          <section className="grid gap-3 sm:grid-cols-3 mb-6" aria-label="Server resources">
+            {([
+              ['CPU', apiHealth.host.cpuPercent, undefined, undefined],
+              ['RAM', undefined, apiHealth.host.ramUsed, apiHealth.host.ramTotal],
+              ['Disk', undefined, apiHealth.host.diskUsed, apiHealth.host.diskTotal],
+            ] as const).map(([label, cpu, used, total]) => {
+              const percent = cpu ?? (total && used !== undefined ? used * 100 / total : undefined);
+              return <div className="rounded-xl border bg-card p-4" key={label}>
+                <div className="flex justify-between font-medium">
+                  <span>Server {label}</span><span>{percent === undefined ? 'Unavailable' : percent.toFixed(1) + '%'}</span>
+                </div>
+                {percent !== undefined && <progress aria-label={label} className="w-full accent-blue-600" max={100} value={percent} />}
+                <p className="text-sm text-muted-foreground">{total && used !== undefined ?
+                  `${formatFileSize(used)} of ${formatFileSize(total)} used` : label === 'CPU' ? 'Latest sample' : ''}</p>
+              </div>;
+            })}
+            {!!apiHealth.droppedStats && <p role="alert" className="text-destructive col-span-full">
+              {apiHealth.droppedStats} conversion statistics could not be saved since restart.
+            </p>}
+          </section>
+        )}
         {selectedTab === 'issues' && (
           <div className="space-y-4">
             <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
@@ -1429,11 +1506,11 @@ export const AdminDashboard = () => {
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-lg font-semibold flex items-center gap-2">
                     <Monitor className="h-5 w-5 text-green-500" />
-                    Lightsail Health
+                    Server health
                   </h3>
                   <button
                     onClick={fetchApiHealth}
-                    disabled={apiHealth.loading || !import.meta.env.VITE_LIBREOFFICE_API_URL}
+                    disabled={apiHealth.loading}
                     className="inline-flex items-center gap-1 px-3 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
                   >
                     <RefreshCw className={`h-3 w-3 ${apiHealth.loading ? 'animate-spin' : ''}`} />
@@ -1625,7 +1702,7 @@ export const AdminDashboard = () => {
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-xl font-semibold flex items-center gap-2">
                   <Activity className="h-5 w-5" />
-                  Real-time Activity
+                  Recent conversions
                 </h3>
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
@@ -1725,6 +1802,14 @@ export const AdminDashboard = () => {
               </div>
 
               {/* Bulk Actions */}
+              <div className="flex flex-wrap items-center gap-4 mb-4 text-sm">
+                <label><input type="checkbox" checked={allDates} onChange={e => setAllDates(e.target.checked)} /> All dates</label>
+                <span>{matches} results · Page {page + 1} of {pages}</span>
+                <button className="text-primary disabled:opacity-40" disabled={!page || pageState !== 'ready'}
+                  onClick={() => { setSelectedJobs([]); setPage(page - 1); }}>Previous</button>
+                <button className="text-primary disabled:opacity-40" disabled={page + 1 >= pages || pageState !== 'ready'}
+                  onClick={() => { setSelectedJobs([]); setPage(page + 1); }}>Next</button>
+              </div>
               {selectedJobs.length > 0 && (
                 <div className="mb-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
                   <div className="flex items-center justify-between">
@@ -1776,7 +1861,8 @@ export const AdminDashboard = () => {
                     {filteredJobs.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="text-center py-8 text-gray-500 dark:text-gray-400">
-                          No jobs found
+                          {pageState === 'loading' ? 'Loading jobs…' : pageState === 'error' ?
+                            'Could not load jobs. Refresh to retry.' : 'No jobs found. Try All dates or clear the filters.'}
                         </td>
                       </tr>
                     ) : (

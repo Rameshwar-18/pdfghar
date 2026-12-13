@@ -243,6 +243,7 @@ func sweep() {
 	}
 }
 func main() {
+	startStatistics()
 	go sampleResources()
 	syscall.Umask(0077)
 	if key != "" && (len(key) < 32 || key == os.Getenv("API_KEY") || key == os.Getenv("REDIS_PASSWORD")) {
