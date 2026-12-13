@@ -134,6 +134,14 @@ Output goes to `dist/`. The build uses code-splitting — each page is a separat
    - Type: `200 (Rewrite)`
 5. Connect your custom domain (`pdfghar.in`) in Domain Management
 
+### Conversion monitoring
+
+Keep one worker on a single vCPU. QUEUE_MAX_WAITING defaults to five additional requests. The cap counts uploads, jobs and transfers. At capacity the API returns HTTP 503 with a 15-second retry hint. The website polls GET /conversion-status with the spent ticket header while a transfer is active. Status requires the same origin and IP and never returns names or content.
+
+Check docker compose logs --tail 50 libreoffice-api for conversion durations, outcomes and 30-second resource samples. The private dashboard shows API container CPU (one core), RAM, average successful conversion time and counts since restart. The Python worker is a separate container. Use docker stats for the full stack.
+
+GitHub Actions checks both public TLS certificates daily. Enable failed workflow notifications to receive alerts for verification failures or fewer than 14 days left. Scanned or unparseable Word pages may be rendered as images without editable text.
+
 ### GitHub Actions and SSH deployment
 
 [PDF Ghar CI/CD](.github/workflows/ci-cd.yml) runs lint, type checks, a frontend build, browser smoke tests, disposable PostgreSQL tests and API checks on pushes to `testing` and `main`, pull requests into `main`, and manual runs. API or workflow changes also start the Docker stack on the runner and convert a sample HTML file to PDF through HTTPS. Amplify still publishes the frontend.

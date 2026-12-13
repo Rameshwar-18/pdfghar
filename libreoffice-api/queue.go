@@ -79,7 +79,13 @@ func (j *job) run(ctx context.Context) error {
 	if db != nil {
 		w := &work{make(chan struct{}), make(chan struct{})}
 		pending.Store(j.id, w)
-		defer pending.Delete(j.id)
+		defer func() {
+			if _, waiting := pending.LoadAndDelete(j.id); waiting {
+				cleanup, stop := context.WithTimeout(context.Background(), time.Second)
+				defer stop()
+				db.LRem(cleanup, queueName, 1, j.id)
+			}
+		}()
 		defer close(w.done)
 		_, err := db.TxPipelined(ctx, func(p redis.Pipeliner) error {
 			p.RPush(ctx, queueName, j.id)
@@ -107,5 +113,11 @@ func (j *job) run(ctx context.Context) error {
 	}
 	running.Add(1)
 	defer running.Add(-1)
-	return j.convert(ctx)
+	if j.progress != nil {
+		j.progress.phase.Store("converting")
+	}
+	start := time.Now()
+	err := j.convert(ctx)
+	record(j.route, start, err)
+	return err
 }

@@ -41,6 +41,26 @@ const pageTitles: Record<string, string> = {
   "/about": "About", "/admin": "Admin",
 };
 
+const defaultDescription = document.querySelector('meta[name="description"]')?.getAttribute('content') ?? '';
+const descriptions: Record<string, string> = {
+  "/pdf-to-jpg": "Turn PDF pages into JPG images. Download a single image or a ZIP of multiple pages.",
+  "/jpg-to-pdf": "Combine JPG images into one PDF in your browser.",
+  "/word-to-pdf": "Convert DOC and DOCX files to PDF for sharing and printing.",
+  "/pdf-to-word": "Convert PDF documents to Word DOCX files. Scanned pages are preserved as images.",
+  "/ppt-to-pdf": "Turn PPT and PPTX slides into a PDF for sharing or printing.",
+  "/pdf-to-ppt": "Create a PowerPoint presentation with one slide per PDF page.",
+  "/excel-to-pdf": "Convert XLS and XLSX spreadsheets into printable PDF documents.",
+  "/pdf-to-excel": "Extract tables and text from searchable PDFs into Excel worksheets.",
+  "/html-to-pdf": "Upload an HTML file and convert it into a downloadable PDF.",
+  "/pdf-to-pdfa": "Convert a PDF to PDF/A for long-term document archiving.",
+  "/watermark-pdf": "Add a text watermark to PDF pages and adjust its position and opacity.",
+  "/unlock-pdf": "Remove password protection from PDFs you can open with the correct password.",
+  "/split-pdf": "Extract PDF pages or custom ranges and download them separately or together.",
+  "/rotate-pdf": "Correct PDF page orientation and save the rotated document.",
+  "/merge-pdf": "Combine multiple PDF documents into one file in your browser.",
+  "/compress-pdf": "Choose a compression level to reduce PDF size and compare the savings.",
+};
+
 function RouteEffects() {
   const { pathname } = useLocation();
   useEffect(() => {
@@ -50,6 +70,9 @@ function RouteEffects() {
     const publicPage = Boolean(label && path !== "/admin");
     const url = `https://pdfghar.in${path}`;
     document.title = title;
+    document.querySelectorAll('meta[name="description"],meta[property="og:description"],meta[name="twitter:description"]').forEach(
+      tag => tag.setAttribute("content", descriptions[path] || defaultDescription)
+    );
     document.querySelector('link[rel="canonical"]')?.setAttribute("href", publicPage ? url : "https://pdfghar.in/");
     document.querySelector('meta[property="og:url"]')?.setAttribute("content", publicPage ? url : "https://pdfghar.in/");
     document.querySelectorAll('meta[property="og:title"],meta[name="twitter:title"]').forEach(

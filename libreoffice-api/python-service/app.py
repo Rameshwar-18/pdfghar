@@ -18,6 +18,7 @@ try:
     from docx import Document
     from docx.shared import Pt
     from pdf2docx import Converter
+    from pdf2docx.converter import ConversionException
     from pdf2docx.image.ImagesExtractor import ImagesExtractor
     PDF2DOCX_AVAILABLE = True
 except ImportError:
@@ -182,7 +183,7 @@ def write_image_only_docx(pdf, output_path):
         layout = paragraph.paragraph_format
         layout.space_before = layout.space_after = Pt(0)
         layout.line_spacing = Pt(max(1, height - 3))
-        image = render_page(page, 2, jpeg=True)
+        image = render_page(page, 200 / 72, jpeg=bool(page.get_images()))
         fit = max(0.01, min((width - 1) / width, (height - 4) / height))
         paragraph.add_run().add_picture(image, width=Pt(width * fit), height=Pt(height * fit))
     word.save(output_path)
@@ -192,12 +193,15 @@ def write_docx(pdf, output_path):
     if not any(page.get_text().strip() for page in pdf):
         write_image_only_docx(pdf, output_path)
         return
-    cv = Converter(pdf.name)
     try:
-        # Avoid reporting success if a page failed during layout extraction.
-        cv.convert(output_path, ignore_page_error=False)
-    finally:
-        cv.close()
+        cv = Converter(pdf.name)
+        try:
+            cv.convert(output_path, ignore_page_error=False)
+        finally:
+            cv.close()
+    except (ConversionException, ValueError, RuntimeError, IndexError, KeyError):
+        logger.warning("Layout extraction failed, rendering Word pages instead")
+        write_image_only_docx(pdf, output_path)
 
 
 def simple_rows(page):
@@ -266,7 +270,7 @@ def write_pptx(pdf, output_path):
     for page in pdf:
         # PNG preserves crisp text. JPEG avoids huge embedded bitmaps for scans.
         scan = bool(page.get_images()) and not page.get_text().strip()
-        image = render_page(page, 150 / 72, jpeg=scan)
+        image = render_page(page, (200 if scan else 150) / 72, jpeg=scan)
         width, height = page.rect.width, page.rect.height
         scale = min(prs.slide_width / width, prs.slide_height / height)
         w, h = round(width * scale), round(height * scale)

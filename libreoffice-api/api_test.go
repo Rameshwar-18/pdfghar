@@ -201,3 +201,33 @@ func TestPythonUnavailable(t *testing.T) {
 		t.Fatal(w.Code, w.Body.String())
 	}
 }
+
+func TestProgressAndCapacity(t *testing.T) {
+	const token = "progress-test"
+	p := &progress{origin: "https://pdfghar.in", ip: "192.0.2.1"}
+	p.phase.Store("uploading")
+	p.Write([]byte("abc"))
+	transfers.Store(token, p)
+	defer transfers.Delete(token)
+	r := httptest.NewRequest("GET", "/conversion-status", nil)
+	r.Header.Set("X-Conversion-Ticket", token)
+	w := httptest.NewRecorder()
+	status(w, r, p.ip, p.origin)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"received":3`) {
+		t.Fatal(w.Body.String())
+	}
+	w = httptest.NewRecorder()
+	status(w, r, "192.0.2.2", p.origin)
+	if w.Code != 404 {
+		t.Fatal("status leaked")
+	}
+	old := admission
+	defer func() { admission = old }()
+	admission = make(chan struct{}, 1)
+	admission <- struct{}{}
+	w = httptest.NewRecorder()
+	handle(w, r, "compress-pdf", p.ip, p.origin)
+	if w.Code != 503 || w.Header().Get("Retry-After") == "" {
+		t.Fatal("queue limit ignored")
+	}
+}

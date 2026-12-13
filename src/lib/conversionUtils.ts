@@ -1,8 +1,8 @@
-import { PDFDocument } from 'pdf-lib';
 import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 
 // JPG to PDF conversion
 export async function convertJPGToPDF(files: File[]): Promise<Blob> {
+  const { PDFDocument } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.create();
 
   for (const file of files) {

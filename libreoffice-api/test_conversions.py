@@ -272,6 +272,18 @@ class ConversionTests(unittest.TestCase):
             self.assertEqual(recovered.colorspace.n, 3)
             self.assertTrue(recovered.tobytes().startswith(b"\x89PNG"))
 
+    def test_failed_layout_preserves_pages(self):
+        import app
+        import tempfile
+        from unittest.mock import patch
+        from docx import Document
+        with tempfile.TemporaryDirectory() as folder:
+            target = os.path.join(folder, 'fallback.docx')
+            with fitz.open(stream=self.pdf, filetype='pdf') as pdf:
+                with patch.object(app, 'Converter', side_effect=app.ConversionException('layout')):
+                    app.write_docx(pdf, target)
+            self.assertEqual(len(Document(target).inline_shapes), 3)
+
     def test_office_exports(self):
         body, _ = self.post("convert/pdf-to-xlsx")
         workbook = load_workbook(BytesIO(body))

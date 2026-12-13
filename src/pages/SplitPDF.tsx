@@ -1,3 +1,4 @@
+import { useTransfer } from "@/hooks/useTransfer";
 import { useState, useEffect } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
@@ -24,6 +25,7 @@ const SplitPDF = () => {
   const [ranges, setRanges] = useState<PageRange[]>([{ from: 1, to: 1 }]);
   const [fixedSize, setFixedSize] = useState(1);
   const [mergeRanges, setMergeRanges] = useState(false);
+  const transfer = useTransfer(file);
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
 
@@ -94,12 +96,14 @@ const SplitPDF = () => {
     try {
       const response = await postFile("split-pdf", file, {
         ranges: JSON.stringify(finalRanges), mergeRanges: String(merge),
-      });
+      }, transfer.begin());
       const blob = await response.blob();
       downloadFile(blob, response.headers.get("X-Original-Name") || (blob.type === "application/zip" ? "split.zip" : "split.pdf"));
       toast({ title: "Split complete!", description: `Created ${merge ? 1 : finalRanges.length} PDF file(s).` });
     } catch (error) {
-      toast({ title: "Split failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+      const reason = transfer.failed(error);
+      if (!reason) return;
+      toast({ title: "Split failed", description: reason, variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
@@ -108,7 +112,7 @@ const SplitPDF = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
-      <ConversionLoadingOverlay open={isProcessing} statusText="Splitting PDF..." />
+      <ConversionLoadingOverlay open={isProcessing} statusText={transfer.message} onCancel={transfer.cancel} />
       <Header />
 
       {isDragActive && (
@@ -124,25 +128,26 @@ const SplitPDF = () => {
 
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!file ? (
-          <div className="w-full max-w-2xl text-center py-16 md:py-24">
+          <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
               Split PDF
             </h1>
             <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
               Split a PDF document into multiple files
             </p>
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
+            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
                   Select PDF files
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
                 <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
               </div>
             </div>
           </div>
@@ -363,7 +368,7 @@ const SplitPDF = () => {
                 >
                   {isProcessing ? (
                     "Splitting..."
-                  ) : (
+                  ) : transfer.retry ? "Retry" : (
                     <>
                       <Scissors className="h-5 w-5" />
                       Split PDF

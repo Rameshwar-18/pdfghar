@@ -1,3 +1,4 @@
+import { useTransfer } from "@/hooks/useTransfer";
 import { useState } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
@@ -32,6 +33,7 @@ interface CompressionResult {
 const CompressPDF = () => {
   const [file, setFile] = useState<File | null>(null);
   const [level, setLevel] = useState<CompressionLevel>("recommended");
+  const transfer = useTransfer(file);
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<CompressionResult | null>(null);
   const { toast } = useToast();
@@ -57,7 +59,7 @@ const CompressPDF = () => {
     if (!file) return;
     setIsProcessing(true);
     try {
-      const response = await postFile("compress-pdf", file, { level });
+      const response = await postFile("compress-pdf", file, { level }, transfer.begin());
       const originalSize = parseInt(response.headers.get("X-Original-Size") || "0", 10);
       const compressedSize = parseInt(response.headers.get("X-Compressed-Size") || "0", 10);
       const savings = response.headers.get("X-Savings-Percent") || "0";
@@ -68,7 +70,9 @@ const CompressPDF = () => {
       setResult({ originalSize, compressedSize, savingsPercent: savings });
       toast({ title: "Compression complete!", description: `${formatSize(originalSize)} → ${formatSize(compressedSize)} (${savings}% saved)` });
     } catch (error) {
-      toast({ title: "Compression failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+      const reason = transfer.failed(error);
+      if (!reason) return;
+      toast({ title: "Compression failed", description: reason, variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
@@ -76,7 +80,7 @@ const CompressPDF = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
-      <ConversionLoadingOverlay open={isProcessing} statusText="Compressing PDF..." />
+      <ConversionLoadingOverlay open={isProcessing} statusText={transfer.message} onCancel={transfer.cancel} />
       <Header />
 
       {isDragActive && (
@@ -93,25 +97,26 @@ const CompressPDF = () => {
 
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!file ? (
-          <div className="w-full max-w-2xl text-center py-16 md:py-24">
+          <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
               Compress PDF
             </h1>
             <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
               Reduce PDF file size while maintaining quality
             </p>
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
+            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
                   Select PDF files
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
                 <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
               </div>
             </div>
           </div>
@@ -233,7 +238,7 @@ const CompressPDF = () => {
                 >
                   {isProcessing ? (
                     "Compressing..."
-                  ) : (
+                  ) : transfer.retry ? "Retry" : (
                     <>
                       <Download className="h-5 w-5" />
                       Compress PDF

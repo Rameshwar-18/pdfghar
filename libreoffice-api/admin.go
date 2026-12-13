@@ -90,6 +90,7 @@ func admin(w http.ResponseWriter, r *http.Request) {
 	}
 	// Preserve the historical wire key for existing dashboards.
 	reply(w, 200, object{"status": status, "checkedAt": time.Now().UTC(), "overallResponseTimeMs": time.Since(start).Milliseconds(),
+		"metrics":   metrics(),
 		"nodeApi":   object{"service": "libreoffice-api", "status": "ok", "uptimeSeconds": int(time.Since(started).Seconds()), "memoryMb": rss * int64(os.Getpagesize()) >> 20, "activeJobs": running.Load(), "concurrency": concurrency},
 		"pythonApi": py, "storage": object{"uploadDir": up, "outputDir": out, "totalBytes": a + b}})
 }

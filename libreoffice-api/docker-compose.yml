@@ -35,6 +35,7 @@ services:
       - PYTHON_API_URL=${PYTHON_API_URL:-http://python-api:3001}
       - REDIS_URL=redis://redis:6379/0
       - REDIS_PASSWORD=${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      - QUEUE_MAX_WAITING=${QUEUE_MAX_WAITING:-5}
       - QUEUE_CONCURRENCY=${QUEUE_CONCURRENCY:-1}
     volumes:
       - /tmp/lo-uploads:/tmp/uploads

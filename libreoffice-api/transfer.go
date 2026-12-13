@@ -23,6 +23,7 @@ type pageRange struct {
 	To   int `json:"to"`
 }
 type job struct {
+	progress                           *progress
 	id, input, dir, base, route, level string
 	ranges                             []pageRange
 	merge                              bool
@@ -120,7 +121,7 @@ func (j *job) read(w http.ResponseWriter, r *http.Request) error {
 		if e != nil {
 			return e
 		}
-		n, e := io.Copy(f, io.LimitReader(p, maxFile+1))
+		n, e := io.Copy(j.uploadWriter(f), io.LimitReader(p, maxFile+1))
 		closeErr := f.Close()
 		if n > maxFile {
 			return problem{413, "File too large. Maximum size is 25MB."}
@@ -184,9 +185,24 @@ func (j *job) read(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func handle(w http.ResponseWriter, r *http.Request, route string) {
+func handle(w http.ResponseWriter, r *http.Request, route, ip, origin string) {
+	select {
+	case admission <- struct{}{}:
+		defer func() { <-admission }()
+	default:
+		rejected.Add(1)
+		w.Header().Set("Retry-After", "15")
+		fail(w, 503, "All conversion slots are busy. Retry in 15 seconds.")
+		return
+	}
 	id := uuid()
-	j := job{id: id, route: route, dir: filepath.Join(root, "outputs", id)}
+	p := &progress{id: id, origin: origin, ip: ip}
+	p.phase.Store("uploading")
+	if ticket := r.Header.Get("X-Conversion-Ticket"); origin != "" && ticket != "" {
+		transfers.Store(ticket, p)
+		defer transfers.Delete(ticket)
+	}
+	j := job{progress: p, id: id, route: route, dir: filepath.Join(root, "outputs", id)}
 	active.Store(id, true)
 	defer active.Delete(id)
 	in := filepath.Join(root, "uploads", id)
@@ -202,6 +218,7 @@ func handle(w http.ResponseWriter, r *http.Request, route string) {
 		err = os.Mkdir(j.dir, 0700)
 	}
 	if err == nil {
+		p.phase.Store("queued")
 		err = j.run(r.Context())
 	}
 	if err != nil {
@@ -218,6 +235,7 @@ func handle(w http.ResponseWriter, r *http.Request, route string) {
 		}
 		return
 	}
+	p.phase.Store("downloading")
 	if err = j.send(w); err != nil {
 		panic(http.ErrAbortHandler)
 	}
@@ -298,4 +316,11 @@ func (j *job) send(w http.ResponseWriter) error {
 		}
 	}
 	return z.Close()
+}
+
+func (j *job) uploadWriter(f io.Writer) io.Writer {
+	if j.progress == nil {
+		return f
+	}
+	return io.MultiWriter(f, j.progress)
 }

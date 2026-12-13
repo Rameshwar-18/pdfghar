@@ -153,6 +153,7 @@ export const AdminDashboard = () => {
     loading: boolean;
     lastChecked: string | null;
     error: string | null;
+    metrics?: { cpuPercent: number; containerMB: number; completed: number; failed: number; averageMs: number; rejected: number; inFlight: number; capacity: number };
     nodeApi: {
       status: string;
       uptimeSeconds?: number;
@@ -272,6 +273,7 @@ export const AdminDashboard = () => {
         loading: false,
         lastChecked: new Date().toISOString(),
         error: null,
+        metrics: data.metrics,
         nodeApi: data.nodeApi || null,
         pythonApi: data.pythonApi || null,
         storage: data.storage
@@ -1440,7 +1442,7 @@ export const AdminDashboard = () => {
                 </div>
                 <div className="space-y-3 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Node API</span>
+                    <span className="text-gray-500 dark:text-gray-400">Go API</span>
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                       apiHealth.nodeApi?.status === 'ok'
                         ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400'
@@ -1492,9 +1494,15 @@ export const AdminDashboard = () => {
                   <Activity className="h-5 w-5 text-blue-500" />
                   Resource usage
                 </h3>
+                {apiHealth.metrics && <div className="mb-4 space-y-2 text-sm">
+                  <p>API container · {apiHealth.metrics.cpuPercent}% CPU · {apiHealth.metrics.containerMB} MB RAM</p>
+                  <p>Active requests · {apiHealth.metrics.inFlight} / {apiHealth.metrics.capacity}</p>
+                  <p>Since restart · {apiHealth.metrics.completed} completed · {apiHealth.metrics.failed} failed · {apiHealth.metrics.rejected} busy</p>
+                  <p>Average conversion · {(apiHealth.metrics.averageMs / 1000).toFixed(2)} s</p>
+                </div>}
                 <div className="space-y-3 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Node memory</span>
+                    <span className="text-gray-500 dark:text-gray-400">Go memory</span>
                     <span className="font-mono text-gray-900 dark:text-gray-100">
                       {apiHealth.nodeApi?.memoryMb !== undefined
                         ? `${apiHealth.nodeApi.memoryMb} MB`
@@ -1502,7 +1510,7 @@ export const AdminDashboard = () => {
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Node uptime</span>
+                    <span className="text-gray-500 dark:text-gray-400">Go uptime</span>
                     <span className="font-mono text-gray-900 dark:text-gray-100">
                       {apiHealth.nodeApi?.uptimeSeconds !== undefined
                         ? formatUptime(apiHealth.nodeApi.uptimeSeconds)

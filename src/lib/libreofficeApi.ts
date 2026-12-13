@@ -35,7 +35,39 @@ async function checked(response: Response) {
 
 type UploadRoute = `convert/${ConversionType}` | 'compress-pdf' | 'split-pdf';
 
-export async function postFile(route: UploadRoute, file: File, fields: Record<string, string> = {}) {
+export interface Transfer {
+  signal: AbortSignal;
+  update: (message: string) => void;
+}
+
+// Poll the same origin-bound ticket without putting it in URLs or logs.
+function monitor(base: string, ticket: string, size: number, transfer: Transfer) {
+  const stop = new AbortController();
+  const signal = AbortSignal.any([transfer.signal, stop.signal]);
+  async function poll() {
+    if (signal.aborted) return;
+    try {
+      const response = await fetch(base + '/conversion-status', {
+        headers: { 'X-Conversion-Ticket': ticket },
+        credentials: 'omit', cache: 'no-store', redirect: 'error',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(4000)]),
+      });
+      if (response.ok) {
+        const { phase, received, position } = await response.json();
+        if (signal.aborted) return;
+        if (phase === 'uploading' && size > 0) transfer.update('Uploading ' + Math.min(100, Math.floor(received * 100 / size)) + '%');
+        if (phase === 'queued') transfer.update(position ? 'Queue position ' + position : 'Waiting for a converter');
+        if (phase === 'converting') transfer.update('Converting your file...');
+      }
+    } catch { /* Status is optional. The conversion request controls success. */ }
+    if (!signal.aborted) window.setTimeout(poll, 1500);
+  }
+  const first = window.setTimeout(poll, 450);
+  return () => { clearTimeout(first); stop.abort(); };
+}
+
+export async function postFile(route: UploadRoute, file: File, fields: Record<string, string> = {}, transfer?: Transfer) {
+  const timeout = (ms: number) => AbortSignal.any([AbortSignal.timeout(ms), ...(transfer ? [transfer.signal] : [])]);
   const base = getApiBaseUrl();
   // One ticket per operation, kept in memory only. Never follow redirects with a document.
   const options = { method: 'POST', credentials: 'omit', redirect: 'error', cache: 'no-store' } as const;
@@ -43,7 +75,7 @@ export async function postFile(route: UploadRoute, file: File, fields: Record<st
     ...options,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ route }),
-    signal: AbortSignal.timeout(15000),
+    signal: timeout(15000),
   }));
   const data = await grant.json().catch(() => null);
   if (typeof data?.ticket !== 'string' || !/^[a-f0-9]{64}$/.test(data.ticket)) {
@@ -53,10 +85,18 @@ export async function postFile(route: UploadRoute, file: File, fields: Record<st
   const body = new FormData();
   body.append('file', file);
   for (const [key, value] of Object.entries(fields)) body.append(key, value);
-  const response = await checked(await fetch(`${base}/${route}`, {
-    ...options, headers: { 'X-Conversion-Ticket': data.ticket }, body,
-    signal: AbortSignal.timeout(330000),
-  }));
+  transfer?.update('Uploading your file...');
+  const stop = transfer && monitor(base, data.ticket, file.size, transfer);
+  let response: Response;
+  try {
+    response = await checked(await fetch(base + '/' + route, {
+      ...options, headers: { 'X-Conversion-Ticket': data.ticket }, body,
+      signal: timeout(330000),
+    }));
+  } finally {
+    stop?.();
+  }
+  transfer?.update('Downloading your file...');
   if (response.status !== 200 || response.headers.get('Content-Length') === '0' ||
       /text\/html|application\/json/i.test(response.headers.get('Content-Type') || '')) {
     throw new Error('The conversion server did not return a document.');
@@ -69,9 +109,9 @@ export async function postFile(route: UploadRoute, file: File, fields: Record<st
  */
 export async function convertWithLibreOffice(
   file: File,
-  conversionType: ConversionType
+  conversionType: ConversionType, transfer?: Transfer
 ): Promise<{ blob: Blob; fileName: string }> {
-  const response = await postFile(`convert/${conversionType}`, file);
+  const response = await postFile(`convert/${conversionType}`, file, {}, transfer);
   const blob = await response.blob();
 
   // Get filename from Content-Disposition header, or fall back to a default

@@ -164,6 +164,14 @@ func serve(w http.ResponseWriter, r *http.Request) {
 			ip = addr.String()
 		}
 	}
+	if path == "/conversion-status" && r.Method == "GET" {
+		if !allow("status:"+ip, 3600) {
+			fail(w, 429, "Too many status requests")
+			return
+		}
+		status(w, r, ip, origin)
+		return
+	}
 	if !allow("global:"+ip, global) {
 		fail(w, 429, "Too many requests, please try again later.")
 		return
@@ -193,7 +201,7 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "Missing or expired conversion ticket. Please try again.")
 		return
 	}
-	handle(w, r, route)
+	handle(w, r, route, ip, origin)
 }
 
 func sweep() {
@@ -235,6 +243,7 @@ func sweep() {
 	}
 }
 func main() {
+	go sampleResources()
 	syscall.Umask(0077)
 	if key != "" && (len(key) < 32 || key == os.Getenv("API_KEY") || key == os.Getenv("REDIS_PASSWORD")) {
 		log.Fatal("Invalid server credential")

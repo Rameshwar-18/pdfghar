@@ -1,3 +1,4 @@
+import { useTransfer } from "@/hooks/useTransfer";
 import { useState, useCallback } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
@@ -7,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { convertJPGToPDF, convertPDFToJPG, downloadFile, downloadMultipleFiles } from "@/lib/conversionUtils";
 import { MAX_FILE_SIZE, onFilesRejected } from "@/lib/uploads";
 import { convertWithLibreOffice, type ConversionType } from "@/lib/libreofficeApi";
-import { executePdfOperation, type PdfOperation } from "@/lib/pdfOperations";
+import type { PdfOperation } from "@/lib/pdfOperations";
 
 interface ConversionToolProps {
   title: string;
@@ -21,6 +22,7 @@ interface ConversionToolProps {
 const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOperation, actionLabel }: ConversionToolProps) => {
   const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState("");
+  const transfer = useTransfer(files);
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
 
@@ -147,6 +149,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
     setIsProcessing(true);
     try {
       if (pdfOperation) {
+        const { executePdfOperation } = await import("@/lib/pdfOperations");
         await executePdfOperation(pdfOperation, files, { password });
         setPassword("");
         toast({ title: "Success!", description: `${title} completed successfully!` });
@@ -154,7 +157,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       } else {
         const conversionType = getConversionType();
         if (conversionType) {
-          const { blob, fileName } = await convertWithLibreOffice(files[0], conversionType);
+          const { blob, fileName } = await convertWithLibreOffice(files[0], conversionType, transfer.begin());
           downloadFile(blob, fileName);
           toast({ title: "Success!", description: getSuccessMessage() });
         } else if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) {
@@ -170,7 +173,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
         }
       }
     } catch (error) {
-      toast({ title: "Operation failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
+      const reason = transfer.failed(error);
+      if (!reason) return;
+      toast({ title: "Operation failed", description: reason, variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
@@ -185,7 +190,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
-      <ConversionLoadingOverlay open={isProcessing} statusText={getProcessingStatusText()} />
+      <ConversionLoadingOverlay open={isProcessing} statusText={getConversionType() ? transfer.message : getProcessingStatusText()} onCancel={getConversionType() ? transfer.cancel : undefined} />
       <Header />
 
       {/* Drag overlay */}
@@ -204,7 +209,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!hasFiles ? (
           /* Upload state - clean centered layout like iLovePDF */
-          <div className="w-full max-w-2xl text-center py-16 md:py-24">
+          <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
               {title}
             </h1>
@@ -212,13 +217,13 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
               {description}
             </p>
 
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-smooth max-w-xl mx-auto">
+            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-smooth max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/25 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/25 active:scale-[0.98]"
                 >
                   Select {getFileTypeLabel()} files
                 </button>
@@ -226,17 +231,18 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                   or drop {getFileTypeLabel()}s here
                 </p>
                 <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                {getConversionType() && <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>}
               </div>
             </div>
           </div>
         ) : (
           /* Files selected state */
-          <div className="w-full max-w-2xl text-center py-16 md:py-24">
+          <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
               {title}
             </h1>
 
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-10 sm:px-16 sm:py-12 max-w-xl mx-auto">
+            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-12 max-w-xl mx-auto">
               {/* File list */}
               <div className="space-y-2 mb-4">
                 {files.map((file, index) => (
@@ -288,11 +294,11 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 <button
                   onClick={handleConversion}
                   disabled={isProcessing || (pdfOperation === 'merge' && files.length < 2)}
-                  className="w-full flex items-center justify-center gap-2 px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
+                  className="w-full flex items-center justify-center gap-2 px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
                 >
                 {isProcessing ? (
                   "Processing..."
-                ) : (
+                ) : transfer.retry ? "Retry" : (
                   <>
                     <Download className="h-5 w-5" />
                     {actionLabel || `Convert to ${outputFormat}`}
