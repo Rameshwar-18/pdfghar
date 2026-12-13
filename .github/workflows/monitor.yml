@@ -1,0 +1,49 @@
+name: PDF Ghar availability and resource alerts
+on:
+  schedule:
+    - cron: '13,43 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/monitor.yml']
+
+permissions: {}
+jobs:
+  monitor:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Check website and conversion API from outside the server
+        run: |
+          set -euo pipefail
+          options=(-fsS --max-time 12 --retry 2 --retry-delay 4 --retry-all-errors)
+          errors=0
+          if ! curl "${options[@]}" https://pdfghar.in/ | grep -i 'PDF Ghar' >/dev/null; then
+            echo "::error::PDF Ghar website unavailable"
+            errors=1
+          fi
+          if ! curl "${options[@]}" https://api.pdfghar.in/health | jq -e '.status == "ok" and .service == "libreoffice-api"' >/dev/null; then
+            echo "::error::PDF Ghar conversion API unavailable or degraded"
+            errors=1
+          fi
+          exit "$errors"
+      - name: Check CPU, RAM, disk, Docker services and persistent zombies
+        if: always()
+        env:
+          HOST: ${{ secrets.SSH_HOST || secrets.SERVER_HOST }}
+          PORT: ${{ secrets.SSH_PORT || secrets.SERVER_PORT || '22' }}
+          LOGIN: ${{ secrets.SSH_USER || secrets.SERVER_USER || 'ubuntu' }}
+          KEY: ${{ secrets.SSH_PRIVATE_KEY || secrets.SERVER_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -f "$dir/key" "$dir/hosts"; rmdir "$dir"' EXIT
+          printf '%s\n' "$KEY" | tr -d '\r' > "$dir/key"
+          unset KEY
+          echo 'pdfghar-production ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlHzDQPBEkxSjM1cmLdowAZ7yuciBkpedjglBPIXKvN' > "$dir/hosts"
+          ssh -T -i "$dir/key" -p "$PORT" -l "$LOGIN" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o HostKeyAlias=pdfghar-production -o UserKnownHostsFile="$dir/hosts" \
+            -o ConnectTimeout=15 -o ConnectionAttempts=2 -- "$HOST" \
+            'python3 -I /usr/local/bin/pdfghar-watch.py --status'
