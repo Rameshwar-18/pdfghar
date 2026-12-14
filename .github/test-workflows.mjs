@@ -107,11 +107,12 @@ try {
     (await download("Create and download")).map((p) => p.getWidth()),
     [420, 400, 410],
   );
-  await open("/hi");
-  assert.equal(await page.locator('main a[href$="?lang=hi"]').count(), 25);
-  await page.locator('main a[href="/pdf-to-word?lang=hi"]').click();
-  await button("फ़ाइल चुनें").waitFor();
-  assert.match(await page.locator("h1").innerText(), /Word बनाएँ/);
+  await page.goto("/hi", { waitUntil: "commit" });
+  await page.waitForURL(baseURL + "/");
+  await open("/pdf-to-word?lang=hi");
+  await button("Select PDF files").waitFor();
+  assert.equal(await page.locator("h1").innerText(), "PDF to Word");
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
   await open("/contact");
   await button("Write to PDF Ghar").click();
   await page.getByRole("dialog").waitFor();
@@ -125,7 +126,7 @@ try {
     assert.equal(message.message, "Synthetic test");
     assert.equal(message.page_path, "/contact");
   }
-  console.log("Hindi, reporting and accessible page controls passed");
+  console.log("English, reporting and accessible page controls passed");
   if (!ios) {
     const desktop = await browser.newPage({ baseURL });
     await desktop.route("**/*", (r) =>

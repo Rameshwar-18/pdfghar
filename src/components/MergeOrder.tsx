@@ -3,12 +3,10 @@ export function MergeOrder({
   files,
   turns,
   change,
-  hi,
 }: {
   files: File[];
   turns: number[];
   change: (files: File[], turns: number[]) => void;
-  hi: boolean;
 }) {
   function move(i: number, j: number) {
     const reordered = files.slice(),
@@ -36,7 +34,7 @@ export function MergeOrder({
                 )
               }
             >
-              <option value="0">{hi ? "जैसा है" : "Original"}</option>
+              <option value="0">Original</option>
               <option value="90">90° ↻</option>
               <option value="180">180°</option>
               <option value="270">90° ↺</option>
@@ -69,7 +67,7 @@ export function MergeOrder({
                 )
               }
             >
-              {hi ? "हटाएँ" : "Remove"}
+              Remove
             </button>
           </div>
         </li>

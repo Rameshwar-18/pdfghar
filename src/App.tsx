@@ -6,7 +6,6 @@ import { Routes, Route, useLocation } from "react-router-dom";
 import { useEffect, lazy, Suspense } from "react";
 
 const Info = lazy(() => import("./pages/Info"));
-const Hindi = lazy(() => import("./pages/Hindi"));
 const Index = lazy(() => import("./pages/Index"));
 const PDFToJPG = lazy(() => import("./pages/PDFToJPG"));
 const JPGToPDF = lazy(() => import("./pages/JPGToPDF"));
@@ -38,10 +37,6 @@ const queryClient = new QueryClient();
 function RouteEffects() {
   const { pathname, search } = useLocation();
   useEffect(() => {
-    document.documentElement.lang =
-      pathname === "/hi" || new URLSearchParams(search).get("lang") === "hi"
-        ? "hi"
-        : "en";
     const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
     const { title, description, url, robots, json, type } = metadata(path);
     document
@@ -88,9 +83,6 @@ function SupportLinks() {
         className="flex flex-wrap justify-center gap-x-6 gap-y-3"
       >
         <Link to="/">PDF Ghar</Link>
-        <Link to="/hi" lang="hi">
-          हिन्दी
-        </Link>
         <Link to="/blog">Guides</Link>
         <Link to="/privacy">Privacy</Link>
         <Link to="/terms">Terms</Link>
@@ -133,7 +125,6 @@ const App = () => {
             <Route path="/merge-pdf" element={<MergePDF />} />
             <Route path="/compress-pdf" element={<CompressPDF />} />
             <Route path="/about" element={<About />} />
-            <Route path="/hi" element={<Hindi />} />
             {(["/privacy", "/terms", "/contact"] as const).map((path) => (
               <Route key={path} path={path} element={<Info path={path} />} />
             ))}

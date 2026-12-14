@@ -3,13 +3,16 @@ import { chromium } from "playwright-core";
 const baseURL = "http://127.0.0.1:4173";
 const xml = await (await fetch(baseURL + "/sitemap.xml")).text();
 const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-assert.ok(urls.length >= 35);
+assert.ok(urls.length >= 34);
+assert.ok(!urls.includes("https://pdfghar.in/hi"));
 const titles = new Set(),
   descriptions = new Set();
 for (const url of urls) {
   const path = new URL(url).pathname;
   const html = await (await fetch(baseURL + path)).text();
   assert.equal(html.match(/<h1\b/g)?.length, 1, path);
+  assert.ok(html.includes('<html lang="en">'), path);
+  assert.doesNotMatch(html, /href="\/hi"|lang=hi|[\u0900-\u097f]/, path);
   assert.ok(html.includes('rel="canonical" href="' + url + '"'), path);
   assert.ok(!html.includes("__SEO_") && !html.includes("noindex"), path);
   const schema = JSON.parse(html.match(/ld\+json">([^<]+)/)[1]);

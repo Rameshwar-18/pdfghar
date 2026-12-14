@@ -255,7 +255,6 @@ export const Header = () => {
 
           {/* Right side */}
           <div className="flex items-center gap-2">
-            <Link className="text-sm text-primary py-2 font-semibold" lang={location.pathname==="/hi"?"en":"hi"} to={location.pathname==="/hi"?"/":"/hi"}>{location.pathname==="/hi"?"English":"हिन्दी"}</Link>
             <button
               onClick={openReportIssueModal}
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-smooth"

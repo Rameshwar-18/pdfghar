@@ -1,6 +1,5 @@
 import {MergeOrder} from "@/components/MergeOrder";
 import {startTool} from "@/lib/toolEvents";
-import {useHindi} from "@/hindi";
 import {ToolGuide} from "@/components/ToolGuide";
 import { useTransfer } from "@/hooks/useTransfer";
 import { useState, useCallback } from "react";
@@ -25,7 +24,6 @@ interface ConversionToolProps {
 }
 
 const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOperation, actionLabel, rotateFiles }: ConversionToolProps) => {
-  const hi=useHindi();
   const [turns,setTurns]=useState<number[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState("");
@@ -215,7 +213,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
         </div>
       )}
 
-      <input aria-label={hi?"इनपुट फ़ाइल":"Choose input file"} {...getInputProps()} />
+      <input aria-label="Choose input file" {...getInputProps()} />
 
       {/* Main content */}
       <main className="flex-1 flex flex-col items-center justify-center px-4">
@@ -223,10 +221,10 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
           /* Upload state - clean centered layout like iLovePDF */
           <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              {hi?.[0]??title}
+              {title}
             </h1>
             <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
-              {hi?.[1]??description}
+              {description}
             </p>
 
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-smooth max-w-xl mx-auto">
@@ -237,10 +235,10 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                   onClick={open}
                   className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/25 active:scale-[0.98]"
                 >
-                  {hi?"फ़ाइल चुनें":<>Select {getFileTypeLabel()} files</>}
+                  Select {getFileTypeLabel()} files
                 </button>
                 <p className="text-muted-foreground text-sm">
-                  {hi?"या यहाँ फ़ाइल डालें":<>or drop {getFileTypeLabel()}s here</>}
+                  or drop {getFileTypeLabel()}s here
                 </p>
                 <p className="text-muted-foreground text-xs mt-1">Max file size: {limit.label} per file</p>
                 {getConversionType() && <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>}
@@ -251,13 +249,13 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
           /* Files selected state */
           <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              {hi?.[0]??title}
+              {title}
             </h1>
 
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-12 max-w-xl mx-auto">
               {/* File list */}
               <div className="space-y-2 mb-4">
-                {rotateFiles ? <MergeOrder files={files} turns={turns} change={(next,angles)=>{setFiles(next);setTurns(angles)}} hi={!!hi}/> : files.map((file, index) => (
+                {rotateFiles ? <MergeOrder files={files} turns={turns} change={(next,angles)=>{setFiles(next);setTurns(angles)}}/> : files.map((file, index) => (
                   <div
                     key={index}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm"
@@ -286,12 +284,12 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 onClick={open}
                 className="text-primary text-sm font-medium hover:underline mb-5 block"
               >
-                {hi?(isMultiple?"+ और फ़ाइलें जोड़ें":"फ़ाइल बदलें"):isMultiple ? "+ Add more files" : "Replace file"}
+                {isMultiple ? "+ Add more files" : "Replace file"}
               </button>
 
               {pdfOperation === "unlock" && (
                 <div className="text-left mb-5">
-                  <label htmlFor="pdf-password" className="text-sm font-medium">{hi?"PDF पासवर्ड":"PDF password (if required)"}</label>
+                  <label htmlFor="pdf-password" className="text-sm font-medium">PDF password (if required)</label>
                   <input id="pdf-password" type="password" autoComplete="off" value={password}
                     onChange={event => setPassword(event.target.value)}
                     className="w-full mt-1 p-2 border rounded-md bg-background" />
@@ -301,7 +299,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 </div>
               )}
 
-              {inputFormat.includes("jpg")&&<label className="block mb-4">{hi?"अधिकतम KB (वैकल्पिक)":"Maximum KB for the PDF (optional)"}
+              {inputFormat.includes("jpg")&&<label className="block mb-4">Maximum KB for the PDF (optional)
                 <input type="number" min="1" placeholder="e.g. 200" className="border rounded p-2 w-full" value={goal} onChange={e=>setGoal(e.target.value)}/>
                 <small>Smaller targets can reduce detail.</small></label>}
               {/* Convert button */}
@@ -316,7 +314,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 ) : transfer.retry ? "Retry" : (
                   <>
                     <Download className="h-5 w-5" />
-                    {hi?"बनाएँ और डाउनलोड करें":actionLabel || `Convert to ${outputFormat}`}
+                    {actionLabel || `Convert to ${outputFormat}`}
                   </>
                 )}
               </button>

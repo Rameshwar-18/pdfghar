@@ -1,6 +1,5 @@
 import { PageOrder } from "@/components/PageOrder";
 import { startTool } from "@/lib/toolEvents";
-import { useHindi } from "@/hindi";
 import { useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { Header } from "@/components/Header";
@@ -14,7 +13,6 @@ import { usePdfPreview } from "@/hooks/usePdfPreview";
 import { Upload } from "lucide-react";
 
 export default function LocalTool({ id }: { id: string }) {
-  const hi = useHindi();
   const t = tools[id],
     image = t.format.includes("JPG"),
     photo = id === "passport-photo",
@@ -111,9 +109,9 @@ export default function LocalTool({ id }: { id: string }) {
     <>
       <Header />
       <main className="max-w-2xl mx-auto text-center py-12 px-4 sm:py-20">
-        <h1 className="font-bold text-3xl sm:text-4xl">{hi?.[0] ?? t.name}</h1>
+        <h1 className="font-bold text-3xl sm:text-4xl">{t.name}</h1>
         <p className="mt-4 mb-8 text-muted-foreground">
-          {hi?.[1] ?? t.description}
+          {t.description}
         </p>
         <form
           {...getRootProps()}
@@ -124,7 +122,7 @@ export default function LocalTool({ id }: { id: string }) {
           className="rounded-3xl border border-dashed p-6 sm:p-10"
         >
           <input
-            aria-label={hi ? "इनपुट फ़ाइल" : "Choose input file"}
+            aria-label="Choose input file"
             {...getInputProps()}
           />
           <Upload className="mx-auto mb-4 text-muted-foreground" />
@@ -134,11 +132,7 @@ export default function LocalTool({ id }: { id: string }) {
             disabled={busy}
             className="px-8 py-3 bg-primary text-white rounded-lg font-semibold"
           >
-            {hi
-              ? file
-                ? "फ़ाइल बदलें"
-                : "फ़ाइल चुनें"
-              : file
+            {file
                 ? "Replace file"
                 : "Choose " + t.format}
           </button>
@@ -146,7 +140,7 @@ export default function LocalTool({ id }: { id: string }) {
             Max file size: 50 MB per file
           </p>
           <p className="text-sm text-muted-foreground">
-            {hi ? "इसी डिवाइस पर" : "Processed on this device"}
+            Processed on this device
           </p>
           {file && (
             <fieldset
@@ -160,7 +154,7 @@ export default function LocalTool({ id }: { id: string }) {
                     <>
                       <div className="grid grid-cols-2 gap-4">
                         <label>
-                          {hi ? "चौड़ाई (px)" : "Width (px)"}
+                          Width (px)
                           <input
                             className={field}
                             type="number"
@@ -172,7 +166,7 @@ export default function LocalTool({ id }: { id: string }) {
                           />
                         </label>
                         <label>
-                          {hi ? "ऊँचाई (px)" : "Height (px)"}
+                          Height (px)
                           <input
                             className={field}
                             type="number"
@@ -200,7 +194,7 @@ export default function LocalTool({ id }: { id: string }) {
                       )}
                       {photo && (
                         <label className="block">
-                          {hi ? "फ़ोटो की स्थिति" : "Crop position"}
+                          Crop position
                           <input
                             className="block w-full"
                             type="range"
@@ -212,7 +206,7 @@ export default function LocalTool({ id }: { id: string }) {
                     </>
                   )}
                   <label className="block">
-                    {hi ? "अधिकतम आकार (KB)" : "Maximum JPG size (KB)"}
+                    Maximum JPG size (KB)
                     <input
                       className={field}
                       type="number"
@@ -232,16 +226,11 @@ export default function LocalTool({ id }: { id: string }) {
                   value={order}
                   change={setList}
                   thumbnails={thumbnails}
-                  hi={!!hi}
                 />
               )}
               {pages && (
                 <label className="block">
-                  {hi
-                    ? organize
-                      ? "नया क्रम"
-                      : "हटाने वाले पन्ने"
-                    : organize
+                  {organize
                       ? "New order"
                       : "Pages to remove"}{" "}
                   {pageCount ? "(" + pageCount + " pages)" : ""}
@@ -260,7 +249,7 @@ export default function LocalTool({ id }: { id: string }) {
               {id === "protect-pdf" && (
                 <>
                   <label className="block">
-                    {hi ? "नया पासवर्ड" : "New password"}
+                    New password
                     <input
                       className={field}
                       required
@@ -272,7 +261,7 @@ export default function LocalTool({ id }: { id: string }) {
                     />
                   </label>
                   <label className="block">
-                    {hi ? "पासवर्ड दोहराएँ" : "Confirm password"}
+                    Confirm password
                     <input
                       className={field}
                       required
@@ -286,7 +275,7 @@ export default function LocalTool({ id }: { id: string }) {
               )}
               {id === "number-pdf-pages" && (
                 <label className="block">
-                  {hi ? "पहला नंबर" : "Start at"}
+                  Start at
                   <input
                     className={field}
                     type="number"
@@ -302,11 +291,7 @@ export default function LocalTool({ id }: { id: string }) {
                 className="w-full py-3 bg-primary rounded-lg font-semibold text-white disabled:opacity-50"
                 type="submit"
               >
-                {hi
-                  ? busy
-                    ? "कृपया प्रतीक्षा करें…"
-                    : "बनाएँ और डाउनलोड करें"
-                  : busy
+                {busy
                     ? "Working…"
                     : "Create and download"}
               </button>

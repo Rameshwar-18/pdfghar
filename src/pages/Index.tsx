@@ -174,7 +174,6 @@ const Index = () => {
                 <h4 className="font-semibold text-white text-sm mb-4">Company</h4>
                 <ul className="space-y-2.5">
                   <li><Link to="/blog">Guides</Link></li>
-                  <li><Link to="/hi" lang="hi">हिन्दी</Link></li>
                   <li><Link to="/contact">Contact</Link></li>
                   <li><Link to="/privacy">Privacy Policy</Link></li>
                   <li><Link to="/terms">Terms and Conditions</Link></li>

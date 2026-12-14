@@ -6,13 +6,11 @@ export function PageOrder({
   thumbnails,
   value,
   change,
-  hi,
 }: {
   count: number;
   thumbnails: string[];
   value: string;
   change: (v: string | null) => void;
-  hi: boolean;
 }) {
   const source = useRef<number | null>(null);
   const [message, setMessage] = useState("");
@@ -33,18 +31,14 @@ export function PageOrder({
     setOffset(Math.floor(to / 12) * 12);
     change(next.join(","));
     setMessage(
-      hi
-        ? "पन्ना " + n + " अब स्थान " + (to + 1) + " पर है।"
-        : "Page " + n + " moved to position " + (to + 1) + " of " + count + ".",
+      "Page " + n + " moved to position " + (to + 1) + " of " + count + ".",
     );
   }
   return (
     <div>
       <div className="flex items-center justify-between gap-3 mb-3">
         <p className="text-sm">
-          {hi
-            ? "पन्ना खींचें या तीर का उपयोग करें।"
-            : "Drag a page or use the arrows to move it."}
+          Drag a page or use the arrows to move it.
         </p>
         <button
           type="button"
@@ -55,14 +49,12 @@ export function PageOrder({
             setMessage("");
           }}
         >
-          {hi ? "रीसेट" : "Reset"}
+          Reset
         </button>
       </div>
       {!valid ? (
         <p role="alert">
-          {hi
-            ? "हर पन्ने का नंबर एक बार लिखें।"
-            : "Enter every page number once or reset the order."}
+          Enter every page number once or reset the order.
         </p>
       ) : (
         <ol
@@ -98,7 +90,7 @@ export function PageOrder({
               >
                 <div className="flex justify-center items-center gap-1 text-sm font-semibold">
                   <GripVertical size={15} aria-hidden />
-                  {hi ? "पन्ना" : "Page"} {n}
+                  Page {n}
                 </div>
                 <div className="my-2 h-28 grid place-items-center rounded border bg-white">
                   {thumbnails[n - 1] ? (

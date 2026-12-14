@@ -1,5 +1,4 @@
 import {startTool} from "@/lib/toolEvents";
-import {useHindi} from "@/hindi";
 import {ToolGuide} from "@/components/ToolGuide";
 import { useState, useRef } from "react";
 import { Header } from "@/components/Header";
@@ -43,7 +42,6 @@ const positionGrid: { key: Position; row: number; col: number }[] = [
 ];
 
 const WatermarkPDF = () => {
-  const hi=useHindi();
   const [file, setFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
@@ -137,16 +135,16 @@ const WatermarkPDF = () => {
         </div>
       )}
 
-      <input aria-label={hi?"इनपुट फ़ाइल":"Choose input file"} {...getInputProps()} />
+      <input aria-label="Choose input file" {...getInputProps()} />
       {previewError && <p className="text-center text-destructive p-3" role="alert">{previewError}</p>}
 
       <main className="flex-1 flex flex-col items-center px-4">
         {!file ? (
           <div className="w-full max-w-2xl text-center py-16 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              {hi?.[0]??"Watermark PDF"}
+              Watermark PDF
             </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">{hi?.[1]??"Stamp text over your PDF pages. Choose font, size, color, and placement."}</p>
+            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">Stamp text over your PDF pages. Choose font, size, color, and placement.</p>
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
@@ -155,7 +153,7 @@ const WatermarkPDF = () => {
                   onClick={open}
                   className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
-                  {hi?"फ़ाइल चुनें":"Select PDF file"}
+                  Select PDF file
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDF here</p>
                 <p className="text-muted-foreground text-xs mt-1">Max file size: {browserLimit.label} per file</p>
@@ -435,7 +433,7 @@ const WatermarkPDF = () => {
                     {isProcessing ? (
                       "Adding watermark..."
                     ) : (
-                      hi?"वॉटरमार्क लगाएँ":"Add watermark"
+                      "Add watermark"
                     )}
                   </button>
                 </div>

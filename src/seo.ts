@@ -26,11 +26,6 @@ export const pages: Record<string, { title: string; description: string }> = {
     description:
       "Ask about your privacy, report a conversion error or suggest a tool. Reach PDF Ghar without sending a copy of your document.",
   },
-  "/hi": {
-    title: "PDF और फ़ोटो के मुफ़्त टूल ऑनलाइन",
-    description:
-      "हिंदी में जानें कि PDF कैसे जोड़ें, पन्ने अलग करें या फ़ोटो और हस्ताक्षर का आकार कैसे बदलें। आवेदन के लिए सही टूल चुनें।",
-  },
   "/blog": {
     title: "PDF and Image Guides for Applications",
     description:
@@ -69,7 +64,7 @@ export function metadata(path: string) {
         name: tool?.name ?? (path === "/" ? "PDF Ghar" : page.title),
         url,
         description,
-        inLanguage: path === "/hi" ? "hi-IN" : "en-IN",
+        inLanguage: "en-IN",
         ...(tool
           ? {
               applicationCategory: "UtilitiesApplication",

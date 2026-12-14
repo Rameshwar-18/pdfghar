@@ -1,5 +1,4 @@
 import {startTool} from "@/lib/toolEvents";
-import {useHindi} from "@/hindi";
 import {ToolGuide} from "@/components/ToolGuide";
 import { useState } from "react";
 import { Header } from "@/components/Header";
@@ -14,7 +13,6 @@ import { browserLimit } from "@/lib/uploads";
 type RotationDirection = "right" | "left";
 
 const RotatePDF = () => {
-  const hi=useHindi();
   const [file, setFile] = useState<File | null>(null);
   const [direction, setDirection] = useState<RotationDirection>("right");
   const [isProcessing, setIsProcessing] = useState(false);
@@ -67,16 +65,16 @@ const RotatePDF = () => {
         </div>
       )}
 
-      <input aria-label={hi?"इनपुट फ़ाइल":"Choose input file"} {...getInputProps()} />
+      <input aria-label="Choose input file" {...getInputProps()} />
       {previewError && <p className="text-center text-destructive p-3" role="alert">{previewError}</p>}
 
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!file ? (
           <div className="w-full max-w-2xl text-center py-16 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              {hi?.[0]??"Rotate PDF"}
+              Rotate PDF
             </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">{hi?.[1]??"Rotate PDF pages clockwise or counter-clockwise"}</p>
+            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">Rotate PDF pages clockwise or counter-clockwise</p>
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
@@ -85,7 +83,7 @@ const RotatePDF = () => {
                   onClick={open}
                   className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
-                  {hi?"फ़ाइल चुनें":"Select PDF files"}
+                  Select PDF files
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
                 <p className="text-muted-foreground text-xs mt-1">Max file size: {browserLimit.label} per file</p>
@@ -190,7 +188,7 @@ const RotatePDF = () => {
                   ) : (
                     <>
                       <Download className="h-5 w-5" />
-                      {hi?.[0]??"Rotate PDF"}
+                      Rotate PDF
                     </>
                   )}
                 </button>

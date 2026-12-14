@@ -1,17 +1,14 @@
-import {useHindi} from "@/hindi";
 import { Link, useLocation } from "react-router-dom";
 import { guides } from "@/guides";
 import { tools } from "@/catalog";
 
 export function ToolGuide() {
-  const hi=useHindi();
   const key = useLocation().pathname.toLowerCase().split("/")[1],
     t = tools[key];
   if (!t) return null;
   return (
     <section lang="en" className="border-t bg-muted/30 text-left">
       <div className="max-w-4xl mx-auto px-5 py-12 space-y-8 leading-7">
-        <Link className="text-primary underline" lang={hi?"en":"hi"} to={"/"+key+(hi?"":"?lang=hi")}>{hi?"View in English":"हिन्दी में देखें"}</Link>
         <div className="grid md:grid-cols-2 gap-6">
           <div>
             <h2 className="text-xl font-bold mb-3">How to use {t.name}</h2>

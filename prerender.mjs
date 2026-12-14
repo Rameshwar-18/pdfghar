@@ -23,17 +23,15 @@ for (const path of [...Object.keys(pages), "/admin", "/404"]) {
       ? "Index"
       : path === "/admin"
         ? "Admin"
-        : path === "/hi"
-          ? "Hindi"
-          : path === "/404"
-            ? "NotFound"
-            : path.startsWith("/blog")
-              ? "Guides"
-              : ["/privacy", "/terms", "/contact"].includes(path)
-                ? "Info"
-                : path === "/rotate-and-merge-pdf"
-                  ? "MergePDF"
-                  : path.slice(1).replaceAll("-", "");
+        : path === "/404"
+          ? "NotFound"
+          : path.startsWith("/blog")
+            ? "Guides"
+            : ["/privacy", "/terms", "/contact"].includes(path)
+              ? "Info"
+              : path === "/rotate-and-merge-pdf"
+                ? "MergePDF"
+                : path.slice(1).replaceAll("-", "");
   const route =
     Object.entries(manifest).find(
       ([key]) =>
@@ -53,10 +51,6 @@ for (const path of [...Object.keys(pages), "/admin", "/404"]) {
     )
     .join("\n");
   const html = template
-    .replace(
-      '<html lang="en">',
-      path === "/hi" ? '<html lang="hi">' : '<html lang="en">',
-    )
     .replace("</head>", preload + "\n</head>")
     .replace(/__SEO_(\w+)__/g, (_, key) =>
       key === "json" ? meta.json : escape(meta[key]),
