@@ -12,7 +12,11 @@ const app = (
 if (
   root.dataset.path === (location.pathname.replace(/\/$/, "") || "/") &&
   root.hasChildNodes() &&
-  !location.search
+  // Campaign parameters don't change prerendered content. Homepage search does.
+  !(
+    location.pathname === "/" &&
+    new URLSearchParams(location.search).get("q")?.trim()
+  )
 )
   hydrateRoot(root, app);
 else createRoot(root).render(app);

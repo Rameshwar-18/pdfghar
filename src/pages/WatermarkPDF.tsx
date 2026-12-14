@@ -6,7 +6,7 @@ import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay"
 import { Upload, X, Bold, Italic, Grid3X3 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
-import { watermarkPDF, WatermarkConfig } from "@/lib/pdfOperations";
+import type { WatermarkConfig } from "@/lib/pdfOperations";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
 import { browserLimit } from "@/lib/uploads";
 
@@ -87,6 +87,7 @@ const WatermarkPDF = () => {
         color: { r: color.r, g: color.g, b: color.b },
         opacity, position, mosaic, rotation,
       };
+      const { watermarkPDF } = await import("@/lib/pdfOperations");
       await watermarkPDF(file, config);
       toast({ title: "Watermark added!", description: "Your watermarked PDF has been downloaded." });
       finish("success");

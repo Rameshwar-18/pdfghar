@@ -6,7 +6,6 @@ import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay"
 import { Upload, RotateCw, RotateCcw, Download, X, File as FileIcon, Loader2 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
-import { rotatePDF } from "@/lib/pdfOperations";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
 import { browserLimit } from "@/lib/uploads";
 
@@ -40,6 +39,7 @@ const RotatePDF = () => {
     setIsProcessing(true);
     const finish=startTool();
     try {
+      const { rotatePDF } = await import("@/lib/pdfOperations");
       await rotatePDF(file, previewRotation);
       toast({ title: "Rotation complete!", description: `PDF rotated ${direction === "right" ? "90° clockwise" : "90° counter-clockwise"}.` });
       finish("success");
