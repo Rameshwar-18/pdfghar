@@ -2,6 +2,10 @@ import { Link, useLocation } from "react-router-dom";
 import { guides } from "@/guides";
 import { tools } from "@/catalog";
 
+// Share the heading row so both columns start together even when a title wraps.
+const guidePanel =
+  "grid min-w-0 gap-y-3 rounded-xl border bg-background p-5 md:row-span-2 md:grid-rows-subgrid";
+
 export function ToolGuide() {
   const key = useLocation().pathname.toLowerCase().split("/")[1],
     t = tools[key];
@@ -10,20 +14,22 @@ export function ToolGuide() {
     <section lang="en" className="border-t bg-muted/30 text-left">
       <div className="max-w-4xl mx-auto px-5 py-12 space-y-8 leading-7">
         <div className="grid md:grid-cols-2 gap-6">
-          <div>
-            <h2 className="text-xl font-bold mb-3">How to use {t.name}</h2>
-            <ol className="list-decimal ml-5 space-y-2 marker:text-primary">
+          <div className={guidePanel}>
+            <h2 className="text-xl font-bold">How to use {t.name}</h2>
+            <ol className="list-decimal pl-5 space-y-2 marker:text-primary">
               {t.steps.map((s) => (
                 <li key={s}>{s}</li>
               ))}
             </ol>
           </div>
-          <aside className="bg-background border rounded-xl p-5 space-y-2">
-            <strong>
+          <aside className={guidePanel}>
+            <h2 className="text-xl font-bold">
               {t.format} · Up to {t.local ? 50 : 25} MB per file
-            </strong>
-            <p>{t.description}</p>
-            <p className="text-muted-foreground">{t.example}</p>
+            </h2>
+            <div className="space-y-2">
+              <p>{t.description}</p>
+              <p className="text-muted-foreground">{t.example}</p>
+            </div>
           </aside>
         </div>
         <div>
