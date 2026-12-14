@@ -71,6 +71,20 @@ export default function Info({ path }: { path: keyof typeof copy }) {
             <p className="leading-7">{body}</p>
           </section>
         ))}
+        {path === "/privacy" && import.meta.env.VITE_GUIDE_ADS && (
+          <section className="mt-8">
+            <h2 className="text-xl font-semibold mb-2">Advertising on guides</h2>
+            <p className="leading-7">
+              Google AdSense and its partners may use cookies, device identifiers and your IP
+              address to serve, personalize and measure ads on guide articles. Cookies may
+              reflect visits to this and other sites. We do not send your documents or file
+              names to AdSense. Learn how{" "}
+              <a className="underline" href="https://policies.google.com/technologies/partner-sites">Google uses data</a>
+              {" "}or manage personalized ads in{" "}
+              <a className="underline" href="https://myadcenter.google.com/">My Ad Center</a>.
+            </p>
+          </section>
+        )}
         {path === "/contact" && (
           <button
             type="button"

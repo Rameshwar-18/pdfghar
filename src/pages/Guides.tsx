@@ -2,6 +2,36 @@ import { Link } from "react-router-dom";
 import { Header } from "@/components/Header";
 import { guides } from "@/guides";
 import { tools } from "@/catalog";
+import { useEffect, useRef } from "react";
+
+function GuideAd() {
+  const slot = useRef<HTMLModElement>(null);
+  useEffect(() => {
+    const el = slot.current;
+    if (!el || el.dataset.requested || /access_token=|refresh_token=/.test(location.hash)) return;
+    el.dataset.requested = "true";
+    if (!document.getElementById("guide-adsense")) {
+      const script = document.createElement("script");
+      script.id = "guide-adsense";
+      script.async = true;
+      script.crossOrigin = "anonymous";
+      script.src = "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8971009436681744";
+      document.head.appendChild(script);
+    }
+    const ads = window as Window & { adsbygoogle?: { push: (ad: object) => void } };
+    ads.adsbygoogle ??= new Array<object>();
+    ads.adsbygoogle.push({});
+  }, []);
+
+  return (
+    <aside aria-label="Advertisement" className="border-t pt-8 text-center text-sm text-muted-foreground">
+      Advertisement
+      <ins ref={slot} className="adsbygoogle" style={{ display: "block" }}
+        data-ad-client="ca-pub-8971009436681744" data-ad-slot="3768709136"
+        data-ad-format="auto" data-full-width-responsive="true" />
+    </aside>
+  );
+}
 
 export default function Guides({ slug }: { slug?: string }) {
   const article = slug && guides[slug];
@@ -33,6 +63,7 @@ export default function Guides({ slug }: { slug?: string }) {
                 </Link>
               ))}
             </nav>
+            {import.meta.env.VITE_GUIDE_ADS && <GuideAd key={slug} />}
           </>
         ) : (
           Object.entries(guides).map(([id, g]) => (

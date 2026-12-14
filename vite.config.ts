@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => {
     build: { manifest: "route-assets.json" },
     envPrefix: [],
     define: {
+      // Enable only after site approval and consent setup.
+      "import.meta.env.VITE_GUIDE_ADS": JSON.stringify(env.VITE_GUIDE_ADS === "true"),
       "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(env.VITE_SUPABASE_URL || ""),
       "import.meta.env.VITE_SUPABASE_ANON_KEY": JSON.stringify(key),
       "import.meta.env.VITE_LIBREOFFICE_API_URL": JSON.stringify(env.VITE_LIBREOFFICE_API_URL || ""),
