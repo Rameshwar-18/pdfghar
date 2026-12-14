@@ -1,3 +1,4 @@
+import {ToolGuide} from "@/components/ToolGuide";
 import { useState } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
@@ -195,6 +196,7 @@ const RotatePDF = () => {
         )}
       </main>
 
+      <ToolGuide/>
       <footer className="border-t py-6">
         <div className="container mx-auto px-4 text-center">
           <p className="text-xs text-muted-foreground">

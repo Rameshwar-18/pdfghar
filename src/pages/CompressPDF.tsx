@@ -1,3 +1,4 @@
+import {ToolGuide} from "@/components/ToolGuide";
 import { useTransfer } from "@/hooks/useTransfer";
 import { useState } from "react";
 import { Header } from "@/components/Header";
@@ -33,6 +34,7 @@ interface CompressionResult {
 const CompressPDF = () => {
   const [file, setFile] = useState<File | null>(null);
   const [level, setLevel] = useState<CompressionLevel>("recommended");
+  const [goal,setGoal]=useState("");
   const transfer = useTransfer(file);
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<CompressionResult | null>(null);
@@ -58,6 +60,15 @@ const CompressPDF = () => {
     if (!file) return;
     setIsProcessing(true);
     try {
+      if(goal){
+        const {signal,update}=transfer.begin()
+        update("Fitting pages to the KB limit…")
+        const output=await (await import("@/lib/size")).targetPDF([file],Number(goal),true,signal)
+        downloadFile(output,"compressed.pdf")
+        setResult({originalSize:file.size,compressedSize:output.size,savingsPercent:((1-output.size/file.size)*100).toFixed(1)})
+        toast({title:output===file?"Already within the limit":"Target met",description:output.size+" bytes"})
+        return
+      }
       const response = await postFile("compress-pdf", file, { level }, transfer.begin());
       const originalSize = parseInt(response.headers.get("X-Original-Size") || "0", 10);
       const compressedSize = parseInt(response.headers.get("X-Compressed-Size") || "0", 10);
@@ -153,7 +164,7 @@ const CompressPDF = () => {
                     onClick={open}
                     className="text-primary text-sm font-medium hover:underline mt-4 block"
                   >
-                    + Add more files
+                    Replace file
                   </button>
                 </div>
               </div>
@@ -168,9 +179,9 @@ const CompressPDF = () => {
                       <button
                         key={l.key}
                         type="button"
-                        onClick={() => { setLevel(l.key); setResult(null); }}
+                        onClick={() => { setGoal(""); setLevel(l.key); setResult(null); }}
                         className={`w-full text-left px-4 py-3.5 rounded-xl border-2 transition-all ${
-                          level === l.key
+                          !goal && level === l.key
                             ? "border-primary bg-primary/5"
                             : "border-transparent bg-muted/40 hover:bg-muted/60"
                         }`}
@@ -178,7 +189,7 @@ const CompressPDF = () => {
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
                             <p className={`text-sm font-bold ${
-                              level === l.key ? "text-primary" : "text-foreground"
+                              !goal && level === l.key ? "text-primary" : "text-foreground"
                             }`}>
                               {l.title}
                             </p>
@@ -187,14 +198,14 @@ const CompressPDF = () => {
                           <div className="flex items-center gap-2 shrink-0">
                             {file && (
                               <span className={`text-xs font-semibold px-2 py-1 rounded-md ${
-                                level === l.key
+                                !goal && level === l.key
                                   ? "bg-primary/10 text-primary"
                                   : "bg-muted text-muted-foreground"
                               }`}>
                                 ~{formatSize(estimatedSize)}
                               </span>
                             )}
-                            {level === l.key && (
+                            {!goal && level === l.key && (
                               <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />
                             )}
                           </div>
@@ -204,6 +215,13 @@ const CompressPDF = () => {
                   })}
                 </div>
 
+                <div className="mt-5 space-y-2">
+                  <label className="font-semibold block">Or set a maximum size (KB)
+                  <input className="block mt-2 border rounded-lg p-2 w-full" type="number" min="1" placeholder="Optional" value={goal} onChange={e=>{setGoal(e.target.value);setResult(null)}}/>
+                  </label>
+                  <div className="flex gap-2">{[100,200,500].map(n=><button key={n} type="button" className="border rounded-lg p-2 text-primary" onClick={()=>{setGoal(String(n));setResult(null)}}>{n} KB</button>)}</div>
+                  <p className="text-sm">KB mode works locally. When reduction is needed it makes image-only pages. Text selection, forms, links and signatures will be lost. Very small targets may fail.</p>
+                </div>
                 {result && (
                   <div className="mt-5 p-4 rounded-xl bg-green-500/10 border border-green-500/30">
                     <div className="flex items-center gap-2 mb-2">
@@ -250,6 +268,7 @@ const CompressPDF = () => {
         )}
       </main>
 
+      <ToolGuide/>
       <footer className="border-t py-6">
         <div className="container mx-auto px-4 text-center">
           <p className="text-xs text-muted-foreground">

@@ -1,3 +1,4 @@
+import {ToolGuide} from "@/components/ToolGuide";
 import { useState, useRef } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
@@ -440,6 +441,7 @@ const WatermarkPDF = () => {
         )}
       </main>
 
+      <ToolGuide/>
       <footer className="border-t py-6 mt-8">
         <div className="container mx-auto px-4 text-center">
           <p className="text-xs text-muted-foreground">

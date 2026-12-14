@@ -6,7 +6,7 @@ import {
 import { Link, useLocation } from "react-router-dom";
 import { useState, useEffect, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import {extraTools} from "@/extraTools";
 
 interface ToolItem {
   title: string;
@@ -39,6 +39,7 @@ const convertToTools: ToolItem[] = [
 ];
 
 const moreTools: ToolItem[] = [
+  ...extraTools,
   { title: "Unlock PDF", to: "/unlock-pdf", icon: Lock, color: "#ffa726" },
   { title: "Watermark PDF", to: "/watermark-pdf", icon: Droplets, color: "#ab47bc" },
 ];
@@ -86,7 +87,9 @@ export const Header = () => {
 
   useEffect(() => {
     document.documentElement.classList.remove('dark');
-    localStorage.setItem('theme', 'light');
+    try { localStorage.setItem('theme', 'light'); } catch { /* storage disabled */ }
+    document.documentElement.dataset.ready='true';
+    return ()=>{delete document.documentElement.dataset.ready};
   }, []);
 
   useEffect(() => {
@@ -127,6 +130,7 @@ export const Header = () => {
     if (!message || isSubmittingIssue) return;
 
     try {
+      const {supabase}=await import("@/lib/supabase");
       if (!supabase) throw new Error("Issue reporting is unavailable.");
       setIsSubmittingIssue(true);
       let imagePath: string | null = null;
@@ -190,7 +194,7 @@ export const Header = () => {
           {/* Logo */}
           <Link to="/" onClick={() => { closeAllMenus(); window.scrollTo(0, 0); }} className="flex items-center gap-2 shrink-0">
             <img
-              src="/brand-logo.png"
+              src={import.meta.env.DEV?"/brand-logo.png":"/brand.webp"} width="516" height="120"
               alt="Pdf Ghar Logo"
               className="h-10 w-auto object-contain"
             />
@@ -284,7 +288,7 @@ export const Header = () => {
 
       {/* ALL PDF TOOLS — Full-width mega menu */}
       {isAllToolsOpen && (
-        <div ref={allToolsMenuRef} className="hidden lg:block absolute left-0 right-0 top-[60px] bg-background border-t shadow-2xl z-50 animate-float-in">
+        <div ref={allToolsMenuRef} className="hidden lg:block absolute left-0 right-0 top-[60px] bg-background border-t shadow-2xl z-50 animate-float-in max-h-[80vh] overflow-auto">
           <div className="container mx-auto px-6 py-6">
             <div className="grid grid-cols-4 gap-8">
               {/* Organize */}
@@ -334,7 +338,7 @@ export const Header = () => {
 
       {/* Mobile Menu */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden bg-background border-t shadow-lg animate-float-in">
+        <div className="lg:hidden bg-background border-t shadow-lg animate-float-in max-h-[calc(100dvh-60px)] overflow-y-auto">
           <div className="container mx-auto px-4 py-4 space-y-4">
             {/* Quick nav */}
             <div className="flex flex-wrap gap-2">

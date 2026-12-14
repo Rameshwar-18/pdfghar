@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { getDocument, GlobalWorkerOptions, type PDFDocumentLoadingTask } from "pdfjs-dist";
+import { type PDFDocumentLoadingTask } from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-GlobalWorkerOptions.workerSrc = worker;
+
 
 export function usePdfPreview(file: File | null, limit: number, scale: number, offset = 0) {
   const [thumbnails, setThumbnails] = useState<string[]>([]);
@@ -22,6 +22,8 @@ export function usePdfPreview(file: File | null, limit: number, scale: number, o
 
     async function preview(source: File) {
       try {
+        const {getDocument,GlobalWorkerOptions}=await import("pdfjs-dist");
+        GlobalWorkerOptions.workerSrc = worker;
         const data = await source.arrayBuffer();
         if (cancelled) return;
         task = getDocument({ data });

@@ -27,7 +27,16 @@ export default defineConfig(({ mode }) => {
       host: "::",
       port: 8080,
     },
-    plugins: [react()],
+    plugins: [react(),{
+      name:"local-tool-assets",
+      apply:"serve",
+      configureServer(server){
+        server.middlewares.use((req,_res,next)=>{
+          if(req.url?.startsWith("/local/")||req.url==="/icon.png") req.url="/node_modules/.pdfghar"+req.url;
+          next()
+        })
+      }
+    }],
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),

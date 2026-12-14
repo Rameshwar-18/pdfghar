@@ -42,17 +42,19 @@ try {
     return route.fulfill({ body: buffer, contentType: 'application/pdf' });
   });
   await page.goto('/');
+  await page.locator('html[data-ready]').waitFor();
   // Lazy loading may still be pending after the window load event.
   await page.locator('#tools a[href]').first().waitFor();
   const tools = await page.locator('#tools a[href]').evaluateAll(links => links.map(a => a.pathname));
-  assert.equal(new Set(tools).size, 16);
+  assert.equal(new Set(tools).size, 24);
   const browserTools = new Set(['/merge-pdf', '/rotate-pdf', '/watermark-pdf',
-    '/unlock-pdf', '/jpg-to-pdf', '/pdf-to-jpg']);
+    '/unlock-pdf', '/jpg-to-pdf', '/pdf-to-jpg', '/compress-image','/passport-photo','/resize-signature','/remove-pdf-pages','/organize-pdf','/number-pdf-pages','/protect-pdf','/ocr-pdf']);
   const descriptions = new Set();
   await page.setViewportSize({ width: 375, height: 812 });
   for (const path of tools) {
     console.log('Checking', path);
     await page.goto(path);
+  await page.locator('html[data-ready]').waitFor();
     await page.locator('input[type=file]').first().waitFor({ state: 'attached' });
     const mb = browserTools.has(path) ? 50 : 25;
     await page.getByText('Max file size: ' + mb + ' MB per file', { exact: true }).waitFor();
@@ -76,9 +78,10 @@ try {
     descriptions.add(await page.locator('meta[name=description]').getAttribute('content'));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), path);
   }
-  assert.equal(descriptions.size, 16);
+  assert.equal(descriptions.size, 24);
   async function localConversion(path, name, mimeType, data, target) {
     await page.goto(path);
+  await page.locator('html[data-ready]').waitFor();
     await page.locator('input[type=file]').first().setInputFiles({ name, mimeType, buffer: data });
     const [result] = await Promise.all([
       page.waitForEvent('download'),
@@ -94,6 +97,7 @@ try {
   await page.goto('/admin');
   await page.getByText('Admin Access Required').first().waitFor();
   await page.goto('/compress-pdf');
+  await page.locator('html[data-ready]').waitFor();
   await page.locator('input[type=file][tabindex="-1"]').first().setInputFiles({
     name: 'sample.pdf', mimeType: 'application/pdf', buffer,
   });
@@ -120,3 +124,6 @@ try {
 } finally {
   await browser.close();
 }
+
+await import('./test-seo.mjs');
+await import('./test-local-tools.mjs');

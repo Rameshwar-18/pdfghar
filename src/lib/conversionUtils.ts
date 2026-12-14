@@ -35,7 +35,7 @@ export async function convertPDFToJPG(file: File): Promise<Blob[]> {
 export async function renderPdfPages(
   file: File,
   password: string,
-  onPage: (image: Blob, width: number, height: number) => Promise<void>,
+  onPage: (image: Blob, width: number, height: number, total:number) => Promise<void>,
 ) {
   const arrayBuffer = await file.arrayBuffer();
   const pdfjs = await import('pdfjs-dist');
@@ -57,7 +57,7 @@ export async function renderPdfPages(
         const image = await new Promise<Blob>((resolve, reject) => {
           canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(`Cannot export page ${i}`)), 'image/jpeg', 0.95);
         });
-        await onPage(image, pageSize.width, pageSize.height);
+        await onPage(image, pageSize.width, pageSize.height,pdf.numPages);
       } finally {
         page.cleanup();
       }

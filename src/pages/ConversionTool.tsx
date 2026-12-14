@@ -1,3 +1,4 @@
+import {ToolGuide} from "@/components/ToolGuide";
 import { useTransfer } from "@/hooks/useTransfer";
 import { useState, useCallback } from "react";
 import { Header } from "@/components/Header";
@@ -22,6 +23,7 @@ interface ConversionToolProps {
 const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOperation, actionLabel }: ConversionToolProps) => {
   const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState("");
+  const [goal,setGoal]=useState("");
   const transfer = useTransfer(files);
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
@@ -161,7 +163,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
           downloadFile(blob, fileName);
           toast({ title: "Success!", description: getSuccessMessage() });
         } else if (inputFormat.includes('jpg') || inputFormat.includes('jpeg')) {
-          const pdfBlob = await convertJPGToPDF(files);
+          const pdfBlob = goal?await (await import("@/lib/size")).targetPDF(files,Number(goal),false):await convertJPGToPDF(files);
           downloadFile(pdfBlob, 'converted.pdf');
           toast({ title: "Success!", description: `Converted ${files.length} image(s) to PDF` });
         } else if (inputFormat.includes('pdf') && outputFormat === 'JPG') {
@@ -289,6 +291,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 </div>
               )}
 
+              {inputFormat.includes("jpg")&&<label className="block mb-4">Maximum KB for the PDF (optional)
+                <input type="number" min="1" placeholder="e.g. 200" className="border rounded p-2 w-full" value={goal} onChange={e=>setGoal(e.target.value)}/>
+                <small>Smaller targets can reduce detail.</small></label>}
               {/* Convert button */}
               {canConvert ? (
                 <button
@@ -318,6 +323,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       </main>
 
       {/* Footer */}
+      <ToolGuide/>
       <footer className="border-t py-6">
         <div className="container mx-auto px-4 text-center">
           <p className="text-xs text-muted-foreground">

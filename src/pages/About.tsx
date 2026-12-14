@@ -6,10 +6,10 @@ import {
 } from "lucide-react";
 
 const stats = [
-  { value: "16+", label: "PDF Tools" },
+  { value: "24", label: "PDF Tools" },
   { value: "100%", label: "Free to Use" },
   { value: "Fast", label: "Processing" },
-  { value: "0", label: "Files Stored" },
+  { value: "0", label: "Documents retained" },
 ];
 
 const values = [
