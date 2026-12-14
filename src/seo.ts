@@ -11,6 +11,26 @@ export const pages: Record<string, { title: string; description: string }> = {
     description:
       "Learn how PDF Ghar helps students and applicants prepare documents using browser and server tools.",
   },
+  "/privacy": {
+    title: "Privacy Policy",
+    description:
+      "See which PDF Ghar tools work locally, what the conversion server deletes, and how tool statistics and support messages are handled.",
+  },
+  "/terms": {
+    title: "Terms and Conditions",
+    description:
+      "Read PDF Ghar’s terms for using files, checking downloads, respecting upload limits and handling protected documents.",
+  },
+  "/contact": {
+    title: "Contact PDF Ghar",
+    description:
+      "Ask about your privacy, report a conversion error or suggest a tool. Reach PDF Ghar without sending a copy of your document.",
+  },
+  "/hi": {
+    title: "PDF और फ़ोटो के मुफ़्त टूल ऑनलाइन",
+    description:
+      "हिंदी में जानें कि PDF कैसे जोड़ें, पन्ने अलग करें या फ़ोटो और हस्ताक्षर का आकार कैसे बदलें। आवेदन के लिए सही टूल चुनें।",
+  },
   "/blog": {
     title: "PDF and Image Guides for Applications",
     description:
@@ -41,11 +61,15 @@ export function metadata(path: string) {
               ? "WebSite"
               : path === "/blog"
                 ? "CollectionPage"
-                : "AboutPage",
+                : path === "/about"
+                  ? "AboutPage"
+                  : path === "/contact"
+                    ? "ContactPage"
+                    : "WebPage",
         name: tool?.name ?? (path === "/" ? "PDF Ghar" : page.title),
         url,
         description,
-        inLanguage: "en-IN",
+        inLanguage: path === "/hi" ? "hi-IN" : "en-IN",
         ...(tool
           ? {
               applicationCategory: "UtilitiesApplication",

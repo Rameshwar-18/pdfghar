@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 
 const stats = [
-  { value: "24", label: "PDF Tools" },
+  { value: "25", label: "PDF Tools" },
   { value: "100%", label: "Free to Use" },
   { value: "Fast", label: "Processing" },
   { value: "0", label: "Documents retained" },
@@ -35,7 +35,7 @@ const tools = [
 const About = () => {
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      <Header />
+      <Header /><main>
 
       {/* Hero */}
       <section className="relative overflow-hidden bg-[#f5f5f5] dark:bg-[#1a1a2e] py-20 md:py-28">
@@ -154,7 +154,7 @@ const About = () => {
             </Link>
           </div>
         </div>
-      </section>
+      </section></main>
 
     </div>
   );

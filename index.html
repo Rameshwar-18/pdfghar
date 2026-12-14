@@ -22,11 +22,12 @@
     <script type="application/ld+json">__SEO_json__</script>
     <!-- ✅ GOOGLE TAG MANAGER -->
     <script>(function(w,d,s,l,i){
-    if (/^\/admin\/*$/i.test(w.location.pathname) || /access_token=|refresh_token=/.test(w.location.hash)) return;
-    w[l]=w[l]||[];w[l].push({'gtm.start':
+    if (/^\/admin(?:\.html)?\/*$/i.test(w.location.pathname) || /access_token=|refresh_token=/.test(w.location.hash)) return;
+    w[l]=w[l]||[];
+    w.addEventListener("load",function(){w[l].push({'gtm.start':
     new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
     j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
+    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);},{once:true});
     })(window,document,'script','dataLayer','GTM-MBHMPL8K');</script>
     <!-- End Google Tag Manager -->
 
@@ -34,10 +35,7 @@
 
   <body>
 
-    <!-- ✅ GOOGLE TAG MANAGER (noscript) -->
-    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MBHMPL8K"
-    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
-    <!-- End Google Tag Manager (noscript) -->
+
 
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>

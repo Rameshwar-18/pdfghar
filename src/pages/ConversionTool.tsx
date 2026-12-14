@@ -1,3 +1,6 @@
+import {MergeOrder} from "@/components/MergeOrder";
+import {startTool} from "@/lib/toolEvents";
+import {useHindi} from "@/hindi";
 import {ToolGuide} from "@/components/ToolGuide";
 import { useTransfer } from "@/hooks/useTransfer";
 import { useState, useCallback } from "react";
@@ -18,9 +21,12 @@ interface ConversionToolProps {
   outputFormat: string;
   pdfOperation?: PdfOperation;
   actionLabel?: string;
+  rotateFiles?:boolean;
 }
 
-const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOperation, actionLabel }: ConversionToolProps) => {
+const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOperation, actionLabel, rotateFiles }: ConversionToolProps) => {
+  const hi=useHindi();
+  const [turns,setTurns]=useState<number[]>([]);
   const [files, setFiles] = useState<File[]>([]);
   const [password, setPassword] = useState("");
   const [goal,setGoal]=useState("");
@@ -59,8 +65,9 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       return;
     }
     setPassword("");
+    if(rotateFiles)setTurns(prev=>[...prev,...acceptedFiles.map(()=>0)]);
     setFiles(prev => isMultiple ? [...prev, ...acceptedFiles] : acceptedFiles);
-  }, [files.length, isMultiple, maxFiles, toast]);
+  }, [files.length, isMultiple, maxFiles, toast,rotateFiles]);
 
   const getFileTypeLabel = () => {
     if (inputFormat.includes('docx') || inputFormat.includes('word')) return 'Word';
@@ -149,13 +156,14 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       return;
     }
     setIsProcessing(true);
+    const finish=startTool(!getConversionType());
     try {
       if (pdfOperation) {
         const { executePdfOperation } = await import("@/lib/pdfOperations");
-        await executePdfOperation(pdfOperation, files, { password });
+        await executePdfOperation(pdfOperation, files, { password, rotations:turns });
         setPassword("");
         toast({ title: "Success!", description: `${title} completed successfully!` });
-        setFiles([]);
+        setFiles([]);setTurns([]);
       } else {
         const conversionType = getConversionType();
         if (conversionType) {
@@ -171,11 +179,13 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
           await downloadMultipleFiles(imageBlobs, 'converted');
           toast({ title: "Success!", description: `Converted ${imageBlobs.length} page(s) to JPG` });
         } else {
-          toast({ title: "Not available", description: `${title} is not supported yet.`, variant: "destructive" });
+          throw new Error(`${title} is not supported yet.`);
         }
       }
+      finish("success");
     } catch (error) {
       const reason = transfer.failed(error);
+      finish(reason ? "failed" : "cancelled");
       if (!reason) return;
       toast({ title: "Operation failed", description: reason, variant: "destructive" });
     } finally {
@@ -205,7 +215,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
         </div>
       )}
 
-      <input {...getInputProps()} />
+      <input aria-label={hi?"इनपुट फ़ाइल":"Choose input file"} {...getInputProps()} />
 
       {/* Main content */}
       <main className="flex-1 flex flex-col items-center justify-center px-4">
@@ -213,10 +223,10 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
           /* Upload state - clean centered layout like iLovePDF */
           <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              {title}
+              {hi?.[0]??title}
             </h1>
             <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
-              {description}
+              {hi?.[1]??description}
             </p>
 
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-smooth max-w-xl mx-auto">
@@ -227,12 +237,12 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                   onClick={open}
                   className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/25 active:scale-[0.98]"
                 >
-                  Select {getFileTypeLabel()} files
+                  {hi?"फ़ाइल चुनें":<>Select {getFileTypeLabel()} files</>}
                 </button>
                 <p className="text-muted-foreground text-sm">
-                  or drop {getFileTypeLabel()}s here
+                  {hi?"या यहाँ फ़ाइल डालें":<>or drop {getFileTypeLabel()}s here</>}
                 </p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: {limit.label} per file</p>
+                <p className="text-muted-foreground text-xs mt-1">Max file size: {limit.label} per file</p>
                 {getConversionType() && <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>}
               </div>
             </div>
@@ -241,13 +251,13 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
           /* Files selected state */
           <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              {title}
+              {hi?.[0]??title}
             </h1>
 
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-12 max-w-xl mx-auto">
               {/* File list */}
               <div className="space-y-2 mb-4">
-                {files.map((file, index) => (
+                {rotateFiles ? <MergeOrder files={files} turns={turns} change={(next,angles)=>{setFiles(next);setTurns(angles)}} hi={!!hi}/> : files.map((file, index) => (
                   <div
                     key={index}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm"
@@ -261,7 +271,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                     </span>
                     <button
                       type="button"
-                      onClick={(e) => { e.stopPropagation(); setPassword(""); setFiles(prev => prev.filter((_, i) => i !== index)); }}
+                      aria-label={"Remove file "+(index+1)} onClick={(e) => { e.stopPropagation(); setPassword(""); setFiles(prev => prev.filter((_, i) => i !== index)); }}
                       className="w-7 h-7 rounded-full flex items-center justify-center text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-smooth shrink-0"
                     >
                       <X className="h-4 w-4" />
@@ -276,12 +286,12 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 onClick={open}
                 className="text-primary text-sm font-medium hover:underline mb-5 block"
               >
-                {isMultiple ? "+ Add more files" : "Replace file"}
+                {hi?(isMultiple?"+ और फ़ाइलें जोड़ें":"फ़ाइल बदलें"):isMultiple ? "+ Add more files" : "Replace file"}
               </button>
 
               {pdfOperation === "unlock" && (
                 <div className="text-left mb-5">
-                  <label htmlFor="pdf-password" className="text-sm font-medium">PDF password (if required)</label>
+                  <label htmlFor="pdf-password" className="text-sm font-medium">{hi?"PDF पासवर्ड":"PDF password (if required)"}</label>
                   <input id="pdf-password" type="password" autoComplete="off" value={password}
                     onChange={event => setPassword(event.target.value)}
                     className="w-full mt-1 p-2 border rounded-md bg-background" />
@@ -291,7 +301,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 </div>
               )}
 
-              {inputFormat.includes("jpg")&&<label className="block mb-4">Maximum KB for the PDF (optional)
+              {inputFormat.includes("jpg")&&<label className="block mb-4">{hi?"अधिकतम KB (वैकल्पिक)":"Maximum KB for the PDF (optional)"}
                 <input type="number" min="1" placeholder="e.g. 200" className="border rounded p-2 w-full" value={goal} onChange={e=>setGoal(e.target.value)}/>
                 <small>Smaller targets can reduce detail.</small></label>}
               {/* Convert button */}
@@ -306,7 +316,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                 ) : transfer.retry ? "Retry" : (
                   <>
                     <Download className="h-5 w-5" />
-                    {actionLabel || `Convert to ${outputFormat}`}
+                    {hi?"बनाएँ और डाउनलोड करें":actionLabel || `Convert to ${outputFormat}`}
                   </>
                 )}
               </button>
@@ -324,13 +334,6 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
 
       {/* Footer */}
       <ToolGuide/>
-      <footer className="border-t py-6">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-xs text-muted-foreground">
-            © PDF Ghar {new Date().getFullYear()} ® - Your PDF Editor
-          </p>
-        </div>
-      </footer>
     </div>
   );
 };

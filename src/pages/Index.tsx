@@ -33,6 +33,7 @@ const tools: { title: string; description: string; icon: typeof FileText; to: st
   { title: "PDF to JPG", description: "Convert each PDF page to JPG. Download multiple pages in one ZIP.", icon: FileImage, to: "/pdf-to-jpg", color: "hsl(45 95% 55%)", category: ["convert"] },
   { title: "JPG to PDF", description: "Combine one or more JPG images into a single PDF.", icon: Image, to: "/jpg-to-pdf", color: "hsl(45 95% 55%)", category: ["convert"] },
   { title: "HTML to PDF", description: "Upload an HTML file and turn it into a PDF.", icon: Globe, to: "/html-to-pdf", color: "hsl(340 75% 55%)", category: ["convert"] },
+  { title: "Rotate and Merge PDF", description: "Turn sideways files upright and combine them in the order you choose.", icon: RotateCw, to: "/rotate-and-merge-pdf", color: "#0369a1", category: ["organize"] },
   { title: "Rotate PDF", description: "Turn every page of your PDF 90 degrees left or right.", icon: RotateCw, to: "/rotate-pdf", color: "hsl(170 60% 45%)", category: ["organize"] },
   { title: "Watermark", description: "Add a text watermark to your PDF. Choose the typography, transparency and position.", icon: Droplets, to: "/watermark-pdf", color: "hsl(280 60% 55%)", category: ["security"] },
   { title: "Unlock PDF", description: "Use your password to save an unlocked image-only copy of your PDF.", icon: Lock, to: "/unlock-pdf", color: "hsl(35 85% 50%)", category: ["security"] },
@@ -52,7 +53,7 @@ const Index = () => {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <Hero />
+      <main><Hero />
 
       {/* Category Tabs + Tools Grid */}
       <section id="tools" className="pb-16 md:pb-20">
@@ -67,7 +68,7 @@ const Index = () => {
             {categories.map((cat) => (
               <button
                 key={cat.key}
-                onClick={() => setActiveCategory(cat.key)}
+                aria-pressed={activeCategory === cat.key} onClick={() => setActiveCategory(cat.key)}
                 className={`px-5 py-2 rounded-full text-sm font-medium border transition-smooth ${
                   activeCategory === cat.key
                     ? "bg-foreground text-background border-foreground"
@@ -121,6 +122,7 @@ const Index = () => {
         </div>
       </section>
 
+      </main>
       {/* Footer */}
       <footer className="bg-[#1a1a2e] text-gray-300 pt-14 pb-4">
         <div className="container mx-auto px-4">
@@ -172,6 +174,10 @@ const Index = () => {
                 <h4 className="font-semibold text-white text-sm mb-4">Company</h4>
                 <ul className="space-y-2.5">
                   <li><Link to="/blog">Guides</Link></li>
+                  <li><Link to="/hi" lang="hi">हिन्दी</Link></li>
+                  <li><Link to="/contact">Contact</Link></li>
+                  <li><Link to="/privacy">Privacy Policy</Link></li>
+                  <li><Link to="/terms">Terms and Conditions</Link></li>
                   <li><Link to="/about" className="text-sm text-gray-400 hover:text-white transition-smooth">About Us</Link></li>
                 </ul>
               </div>

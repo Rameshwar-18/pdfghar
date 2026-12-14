@@ -3,7 +3,7 @@ import { chromium } from "playwright-core";
 const baseURL = "http://127.0.0.1:4173";
 const xml = await (await fetch(baseURL + "/sitemap.xml")).text();
 const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-assert.ok(urls.length >= 29);
+assert.ok(urls.length >= 35);
 const titles = new Set(),
   descriptions = new Set();
 for (const url of urls) {
@@ -20,7 +20,7 @@ for (const url of urls) {
     assert.ok(html.includes("Related tools and guides"));
   for (const [, href] of html.matchAll(/href="(\/[^"]*)"/g)) {
     if (!href.includes("."))
-      assert.ok(urls.includes("https://pdfghar.in" + href), href);
+      assert.ok(urls.includes("https://pdfghar.in" + href.split("?")[0]), href);
   }
 }
 assert.equal(titles.size, urls.length);
@@ -66,6 +66,7 @@ try {
     }));
     console.log(path, metrics);
     assert.ok(metrics.width <= 360);
+    assert.ok(metrics.shifts < 0.1, path+" shifted unexpectedly");
   }
 } finally {
   await browser.close();

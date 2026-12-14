@@ -17,6 +17,7 @@ export default defineConfig(({ mode }) => {
     if (role !== "anon") throw new Error("Use a Supabase publishable or legacy anon key in the frontend.");
   }
   return {
+    build: { manifest: "route-assets.json" },
     envPrefix: [],
     define: {
       "import.meta.env.VITE_SUPABASE_URL": JSON.stringify(env.VITE_SUPABASE_URL || ""),

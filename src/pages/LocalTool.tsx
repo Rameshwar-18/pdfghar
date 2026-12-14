@@ -1,3 +1,6 @@
+import { PageOrder } from "@/components/PageOrder";
+import { startTool } from "@/lib/toolEvents";
+import { useHindi } from "@/hindi";
 import { useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
 import { Header } from "@/components/Header";
@@ -11,6 +14,7 @@ import { usePdfPreview } from "@/hooks/usePdfPreview";
 import { Upload } from "lucide-react";
 
 export default function LocalTool({ id }: { id: string }) {
+  const hi = useHindi();
   const t = tools[id],
     image = t.format.includes("JPG"),
     photo = id === "passport-photo",
@@ -25,7 +29,7 @@ export default function LocalTool({ id }: { id: string }) {
     [position, setPosition] = useState(50);
   const [password, setPassword] = useState(""),
     [confirm, setConfirm] = useState("");
-  const [list, setList] = useState(""),
+  const [list, setList] = useState<string | null>(null),
     [start, setStart] = useState(1);
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -34,7 +38,17 @@ export default function LocalTool({ id }: { id: string }) {
     setUrl(src);
     return () => URL.revokeObjectURL(src);
   }, [file, image]);
-  const { pageCount } = usePdfPreview(pages ? file : null, 0, 1);
+  const organize = id === "organize-pdf";
+  const { pageCount, thumbnails, error } = usePdfPreview(
+    pages ? file : null,
+    organize ? 12 : 0,
+    0.24,
+  );
+  const order =
+    list ??
+    (organize
+      ? Array.from({ length: pageCount }, (_, i) => i + 1).join(",")
+      : "");
   const { getInputProps, getRootProps, open } = useDropzone({
     ...browserLimit.options,
     multiple: false,
@@ -47,7 +61,7 @@ export default function LocalTool({ id }: { id: string }) {
     onDropAccepted: ([next]) => {
       setFile(next);
       setStatus("");
-      setList("");
+      setList(null);
       setPassword("");
       setConfirm("");
     },
@@ -55,6 +69,7 @@ export default function LocalTool({ id }: { id: string }) {
   async function run() {
     if (!file || busy) return;
     setBusy(true);
+    const finish = startTool();
     setStatus("Processing locally…");
     try {
       let output: Blob;
@@ -72,7 +87,7 @@ export default function LocalTool({ id }: { id: string }) {
         setPassword("");
         setConfirm("");
       } else if (id === "ocr-pdf") output = await recognise(file, setStatus);
-      else output = await editPages(file, id, list, start);
+      else output = await editPages(file, id, order, start);
       downloadFile(
         output,
         id + (image ? ".jpg" : id === "ocr-pdf" ? ".txt" : ".pdf"),
@@ -80,7 +95,9 @@ export default function LocalTool({ id }: { id: string }) {
       setStatus(
         "Download ready · " + output.size.toLocaleString("en-IN") + " bytes",
       );
+      finish("success");
     } catch (e) {
+      finish("failed");
       setStatus(
         e instanceof Error ? e.message : "Check the file and try again.",
       );
@@ -94,8 +111,10 @@ export default function LocalTool({ id }: { id: string }) {
     <>
       <Header />
       <main className="max-w-2xl mx-auto text-center py-12 px-4 sm:py-20">
-        <h1 className="font-bold text-3xl sm:text-4xl">{t.name}</h1>
-        <p className="mt-4 mb-8 text-muted-foreground">{t.description}</p>
+        <h1 className="font-bold text-3xl sm:text-4xl">{hi?.[0] ?? t.name}</h1>
+        <p className="mt-4 mb-8 text-muted-foreground">
+          {hi?.[1] ?? t.description}
+        </p>
         <form
           {...getRootProps()}
           onSubmit={(e) => {
@@ -104,7 +123,10 @@ export default function LocalTool({ id }: { id: string }) {
           }}
           className="rounded-3xl border border-dashed p-6 sm:p-10"
         >
-          <input {...getInputProps()} />
+          <input
+            aria-label={hi ? "इनपुट फ़ाइल" : "Choose input file"}
+            {...getInputProps()}
+          />
           <Upload className="mx-auto mb-4 text-muted-foreground" />
           <button
             type="button"
@@ -112,13 +134,19 @@ export default function LocalTool({ id }: { id: string }) {
             disabled={busy}
             className="px-8 py-3 bg-primary text-white rounded-lg font-semibold"
           >
-            {file ? "Replace file" : "Choose " + t.format}
+            {hi
+              ? file
+                ? "फ़ाइल बदलें"
+                : "फ़ाइल चुनें"
+              : file
+                ? "Replace file"
+                : "Choose " + t.format}
           </button>
           <p className="text-sm mt-4 text-muted-foreground">
             Max file size: 50 MB per file
           </p>
           <p className="text-sm text-muted-foreground">
-            Processed on this device
+            {hi ? "इसी डिवाइस पर" : "Processed on this device"}
           </p>
           {file && (
             <fieldset
@@ -132,7 +160,7 @@ export default function LocalTool({ id }: { id: string }) {
                     <>
                       <div className="grid grid-cols-2 gap-4">
                         <label>
-                          Width (px)
+                          {hi ? "चौड़ाई (px)" : "Width (px)"}
                           <input
                             className={field}
                             type="number"
@@ -144,7 +172,7 @@ export default function LocalTool({ id }: { id: string }) {
                           />
                         </label>
                         <label>
-                          Height (px)
+                          {hi ? "ऊँचाई (px)" : "Height (px)"}
                           <input
                             className={field}
                             type="number"
@@ -172,7 +200,7 @@ export default function LocalTool({ id }: { id: string }) {
                       )}
                       {photo && (
                         <label className="block">
-                          Crop position
+                          {hi ? "फ़ोटो की स्थिति" : "Crop position"}
                           <input
                             className="block w-full"
                             type="range"
@@ -184,7 +212,7 @@ export default function LocalTool({ id }: { id: string }) {
                     </>
                   )}
                   <label className="block">
-                    Maximum JPG size (KB)
+                    {hi ? "अधिकतम आकार (KB)" : "Maximum JPG size (KB)"}
                     <input
                       className={field}
                       type="number"
@@ -197,14 +225,30 @@ export default function LocalTool({ id }: { id: string }) {
                   </label>
                 </>
               )}
+              {error && <p role="alert">{error}</p>}
+              {organize && pageCount > 0 && (
+                <PageOrder
+                  count={pageCount}
+                  value={order}
+                  change={setList}
+                  thumbnails={thumbnails}
+                  hi={!!hi}
+                />
+              )}
               {pages && (
                 <label className="block">
-                  {id === "organize-pdf" ? "New order" : "Pages to remove"}{" "}
+                  {hi
+                    ? organize
+                      ? "नया क्रम"
+                      : "हटाने वाले पन्ने"
+                    : organize
+                      ? "New order"
+                      : "Pages to remove"}{" "}
                   {pageCount ? "(" + pageCount + " pages)" : ""}
                   <input
                     className={field}
                     required
-                    value={list}
+                    value={order}
                     placeholder={id === "organize-pdf" ? "3,1,2" : "2,4"}
                     onChange={(e) => setList(e.target.value)}
                   />
@@ -216,7 +260,7 @@ export default function LocalTool({ id }: { id: string }) {
               {id === "protect-pdf" && (
                 <>
                   <label className="block">
-                    New password
+                    {hi ? "नया पासवर्ड" : "New password"}
                     <input
                       className={field}
                       required
@@ -228,7 +272,7 @@ export default function LocalTool({ id }: { id: string }) {
                     />
                   </label>
                   <label className="block">
-                    Confirm password
+                    {hi ? "पासवर्ड दोहराएँ" : "Confirm password"}
                     <input
                       className={field}
                       required
@@ -242,7 +286,7 @@ export default function LocalTool({ id }: { id: string }) {
               )}
               {id === "number-pdf-pages" && (
                 <label className="block">
-                  Start at
+                  {hi ? "पहला नंबर" : "Start at"}
                   <input
                     className={field}
                     type="number"
@@ -258,7 +302,13 @@ export default function LocalTool({ id }: { id: string }) {
                 className="w-full py-3 bg-primary rounded-lg font-semibold text-white disabled:opacity-50"
                 type="submit"
               >
-                {busy ? "Working…" : "Create and download"}
+                {hi
+                  ? busy
+                    ? "कृपया प्रतीक्षा करें…"
+                    : "बनाएँ और डाउनलोड करें"
+                  : busy
+                    ? "Working…"
+                    : "Create and download"}
               </button>
             </fieldset>
           )}

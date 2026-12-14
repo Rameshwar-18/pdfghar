@@ -64,7 +64,8 @@ function monitor(base: string, ticket: string, size: number, transfer: Transfer)
     } catch { /* Status is optional. The conversion request controls success. */ }
     if (!signal.aborted) window.setTimeout(poll, 1500);
   }
-  const first = window.setTimeout(poll, 450);
+  // Give short conversions time to finish before polling an already closed ticket.
+  const first = window.setTimeout(poll, size < 1024 * 1024 ? 1250 : 450);
   return () => { clearTimeout(first); stop.abort(); };
 }
 

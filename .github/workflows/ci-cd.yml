@@ -60,7 +60,7 @@ jobs:
           npm ci --no-audit --no-fund
           npm run lint
           npm run typecheck
-          VITE_LIBREOFFICE_API_URL=https://conversion.invalid VITE_LIBREOFFICE_API_KEY=obsolete-key-ci-sentinel npm run build
+          VITE_SUPABASE_URL=https://auth.invalid VITE_SUPABASE_ANON_KEY=sb_publishable_mock VITE_LIBREOFFICE_API_URL=https://conversion.invalid VITE_LIBREOFFICE_API_KEY=obsolete-key-ci-sentinel npm run build
           if grep -rqiE 'obsolete-key-ci-sentinel|x-api-key|VITE_LIBREOFFICE_API_KEY' dist; then
             echo "Unexpected API credential reference in frontend"
             exit 1
@@ -73,6 +73,8 @@ jobs:
           trap 'kill "$preview"' EXIT
           curl -fsS --retry 8 --retry-delay 1 --retry-connrefused http://127.0.0.1:4173/ -o /dev/null
           node .github/test-frontend.mjs
+          node .github/test-admin.mjs
+          node .github/test-workflows.mjs
 
       - name: Test Supabase policies on disposable PostgreSQL
         run: |

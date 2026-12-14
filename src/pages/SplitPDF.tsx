@@ -1,3 +1,5 @@
+import {startTool} from "@/lib/toolEvents";
+import {useHindi} from "@/hindi";
 import {ToolGuide} from "@/components/ToolGuide";
 import { useTransfer } from "@/hooks/useTransfer";
 import { useState, useEffect } from "react";
@@ -20,6 +22,7 @@ interface PageRange {
 }
 
 const SplitPDF = () => {
+  const hi=useHindi();
   const [file, setFile] = useState<File | null>(null);
   const [splitMode, setSplitMode] = useState<SplitMode>("range");
   const [rangeMode, setRangeMode] = useState<RangeMode>("custom");
@@ -93,6 +96,7 @@ const SplitPDF = () => {
     }
     const merge = splitMode === "range" && rangeMode === "custom" && mergeRanges && finalRanges.length > 1;
     setIsProcessing(true);
+    const finish=startTool();
     try {
       const response = await postFile("split-pdf", file, {
         ranges: JSON.stringify(finalRanges), mergeRanges: String(merge),
@@ -100,8 +104,10 @@ const SplitPDF = () => {
       const blob = await response.blob();
       downloadFile(blob, response.headers.get("X-Original-Name") || (blob.type === "application/zip" ? "split.zip" : "split.pdf"));
       toast({ title: "Split complete!", description: `Created ${merge ? 1 : finalRanges.length} PDF file(s).` });
+      finish("success");
     } catch (error) {
       const reason = transfer.failed(error);
+      finish(reason ? "failed" : "cancelled");
       if (!reason) return;
       toast({ title: "Split failed", description: reason, variant: "destructive" });
     } finally {
@@ -124,17 +130,15 @@ const SplitPDF = () => {
         </div>
       )}
 
-      <input {...getInputProps()} />
+      <input aria-label={hi?"इनपुट फ़ाइल":"Choose input file"} {...getInputProps()} />
 
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!file ? (
           <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              Split PDF
+              {hi?.[0]??"Split PDF"}
             </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
-              Split a PDF document into multiple files
-            </p>
+            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">{hi?.[1]??"Split a PDF document into multiple files"}</p>
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
@@ -143,10 +147,10 @@ const SplitPDF = () => {
                   onClick={open}
                   className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
-                  Select PDF files
+                  {hi?"फ़ाइल चुनें":"Select PDF files"}
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: {serverLimit.label} per file</p>
+                <p className="text-muted-foreground text-xs mt-1">Max file size: {serverLimit.label} per file</p>
                 <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
               </div>
             </div>
@@ -371,7 +375,7 @@ const SplitPDF = () => {
                   ) : transfer.retry ? "Retry" : (
                     <>
                       <Scissors className="h-5 w-5" />
-                      Split PDF
+                      {hi?.[0]??"Split PDF"}
                     </>
                   )}
                 </button>
@@ -382,13 +386,6 @@ const SplitPDF = () => {
       </main>
 
       <ToolGuide/>
-      <footer className="border-t py-6">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-xs text-muted-foreground">
-            © PDF Ghar {new Date().getFullYear()} ® - Your PDF Editor
-          </p>
-        </div>
-      </footer>
     </div>
   );
 };

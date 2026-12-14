@@ -19,6 +19,7 @@ export interface WatermarkConfig {
 export interface PdfOperationOptions {
   password?: string;
   rotationDegrees?: number;
+  rotations?: number[];
   watermarkText?: string;
   watermarkOpacity?: number;
   watermarkConfig?: WatermarkConfig;
@@ -34,13 +35,17 @@ function downloadPdfBytes(pdfBytes: Uint8Array, filename: string) {
   downloadFile(new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' }), filename);
 }
 
-export async function mergePDFs(files: File[]): Promise<void> {
+export async function mergePDFs(files: File[], rotations: number[] = []): Promise<void> {
   if (files.length < 2) throw new Error('Please select at least 2 PDF files to merge');
   const merged = await PDFDocument.create();
-  for (const file of files) {
+  for (const [index,file] of files.entries()) {
     const doc = await loadDocument(file);
     const pages = await merged.copyPages(doc, doc.getPageIndices());
-    pages.forEach(page => merged.addPage(page));
+    const turn = rotations[index] || 0;
+    for (const page of pages) {
+      if (turn) page.setRotation(degrees((page.getRotation().angle + turn) % 360));
+      merged.addPage(page);
+    }
   }
   const pdfBytes = await merged.save();
   downloadPdfBytes(pdfBytes, 'merged.pdf');
@@ -185,7 +190,7 @@ export async function executePdfOperation(
 ): Promise<void> {
   switch (operation) {
     case 'merge':
-      return mergePDFs(files);
+      return mergePDFs(files,options?.rotations);
     case 'split':
       return splitPDF(files[0]);
     case 'rotate':

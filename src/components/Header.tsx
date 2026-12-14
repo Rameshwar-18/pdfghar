@@ -18,6 +18,7 @@ interface ToolItem {
 const organizeTools: ToolItem[] = [
   { title: "Merge PDF", to: "/merge-pdf", icon: Merge, color: "#4caf50" },
   { title: "Split PDF", to: "/split-pdf", icon: Scissors, color: "#7c4dff" },
+  { title: "Rotate and Merge PDF", to: "/rotate-and-merge-pdf", icon: RotateCw, color:"#0369a1" },
   { title: "Rotate PDF", to: "/rotate-pdf", icon: RotateCw, color: "#26a69a" },
   { title: "Compress PDF", to: "/compress-pdf", icon: Shrink, color: "#29b6f6" },
 ];
@@ -125,14 +126,26 @@ export const Header = () => {
     setIsReportIssueOpen(true);
   };
 
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const close=(event:KeyboardEvent)=>{
+      if(event.key==="Escape"){
+        setIsConvertOpen(false);setIsAllToolsOpen(false);setIsMobileMenuOpen(false);
+      }
+    };
+    window.addEventListener("pdfghar:contact",openReportIssueModal);
+    document.addEventListener("keydown",close);
+    return ()=>{window.removeEventListener("pdfghar:contact",openReportIssueModal);document.removeEventListener("keydown",close)};
+  },[]);
+  useEffect(()=>{ if(isReportIssueOpen) dialog.current?.showModal() },[isReportIssueOpen]);
   const submitIssue = async () => {
     const message = issueMessage.trim();
     if (!message || isSubmittingIssue) return;
 
+    setIsSubmittingIssue(true);
     try {
       const {supabase}=await import("@/lib/supabase");
       if (!supabase) throw new Error("Issue reporting is unavailable.");
-      setIsSubmittingIssue(true);
       let imagePath: string | null = null;
 
       if (issueImage) {
@@ -191,17 +204,18 @@ export const Header = () => {
     <header className="border-b bg-background sticky top-0 z-50">
       <div className="container mx-auto px-4">
         <div className="flex items-center justify-between h-[60px]">
+          <a className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-background focus:p-3" href="#content" onClick={e=>{e.preventDefault();const main=document.querySelector("main");if(main){main.tabIndex=-1;main.focus();main.scrollIntoView()}}}>Skip to content</a>
           {/* Logo */}
           <Link to="/" onClick={() => { closeAllMenus(); window.scrollTo(0, 0); }} className="flex items-center gap-2 shrink-0">
             <img
               src={import.meta.env.DEV?"/brand-logo.png":"/brand.webp"} width="516" height="120"
               alt="Pdf Ghar Logo"
-              className="h-10 w-auto object-contain"
+              className="h-8 sm:h-10 w-auto object-contain"
             />
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-2">
+          <nav className="hidden xl:flex items-center gap-2">
             {navLinks.map((link) => (
               <Link
                 key={link.to}
@@ -217,7 +231,7 @@ export const Header = () => {
             {/* CONVERT PDF dropdown */}
             <div ref={convertRef} className="relative">
               <button
-                onClick={() => { setIsConvertOpen(!isConvertOpen); setIsAllToolsOpen(false); }}
+                aria-expanded={isConvertOpen} onClick={() => { setIsConvertOpen(!isConvertOpen); setIsAllToolsOpen(false); }}
                 className={`flex items-center gap-1.5 px-3 py-2 text-sm font-bold tracking-wide transition-smooth ${
                   [...convertToTools, ...convertFromTools].some(t => isActivePath(t.to)) ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 }`}
@@ -230,7 +244,7 @@ export const Header = () => {
             {/* ALL PDF TOOLS mega menu */}
             <div ref={allToolsRef} className="relative">
               <button
-                onClick={() => { setIsAllToolsOpen(!isAllToolsOpen); setIsConvertOpen(false); }}
+                aria-expanded={isAllToolsOpen} onClick={() => { setIsAllToolsOpen(!isAllToolsOpen); setIsConvertOpen(false); }}
                 className="flex items-center gap-1.5 px-3 py-2 text-sm font-bold tracking-wide text-muted-foreground hover:text-foreground transition-smooth"
               >
                 ALL PDF TOOLS
@@ -241,6 +255,7 @@ export const Header = () => {
 
           {/* Right side */}
           <div className="flex items-center gap-2">
+            <Link className="text-sm text-primary py-2 font-semibold" lang={location.pathname==="/hi"?"en":"hi"} to={location.pathname==="/hi"?"/":"/hi"}>{location.pathname==="/hi"?"English":"हिन्दी"}</Link>
             <button
               onClick={openReportIssueModal}
               className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-smooth"
@@ -251,8 +266,8 @@ export const Header = () => {
 
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="lg:hidden p-2 rounded-lg hover:bg-muted/60 transition-smooth"
-              aria-label="Toggle menu"
+              className="xl:hidden p-2 rounded-lg hover:bg-muted/60 transition-smooth"
+              aria-expanded={isMobileMenuOpen} aria-label="Toggle menu"
             >
               {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -262,7 +277,7 @@ export const Header = () => {
 
       {/* CONVERT PDF — small floating box */}
       {isConvertOpen && (
-        <div ref={convertMenuRef} className="hidden lg:block absolute z-50 animate-float-in" style={{ top: 60, left: '50%', transform: 'translateX(-50%)' }}>
+        <div ref={convertMenuRef} className="hidden xl:block absolute z-50 animate-float-in" style={{ top: 60, left: '50%', transform: 'translateX(-50%)' }}>
           <div className="bg-background border rounded-lg shadow-xl p-5 mt-1">
             <div className="flex gap-10">
               <div>
@@ -288,7 +303,7 @@ export const Header = () => {
 
       {/* ALL PDF TOOLS — Full-width mega menu */}
       {isAllToolsOpen && (
-        <div ref={allToolsMenuRef} className="hidden lg:block absolute left-0 right-0 top-[60px] bg-background border-t shadow-2xl z-50 animate-float-in max-h-[80vh] overflow-auto">
+        <div ref={allToolsMenuRef} className="hidden xl:block absolute left-0 right-0 top-[60px] bg-background border-t shadow-2xl z-50 animate-float-in max-h-[80vh] overflow-auto">
           <div className="container mx-auto px-6 py-6">
             <div className="grid grid-cols-4 gap-8">
               {/* Organize */}
@@ -338,7 +353,7 @@ export const Header = () => {
 
       {/* Mobile Menu */}
       {isMobileMenuOpen && (
-        <div className="lg:hidden bg-background border-t shadow-lg animate-float-in max-h-[calc(100dvh-60px)] overflow-y-auto">
+        <div className="xl:hidden bg-background border-t shadow-lg animate-float-in max-h-[calc(100dvh-60px)] overflow-y-auto">
           <div className="container mx-auto px-4 py-4 space-y-4">
             {/* Quick nav */}
             <div className="flex flex-wrap gap-2">
@@ -406,26 +421,26 @@ export const Header = () => {
       )}
 
       {isReportIssueOpen && (
-        <div className="fixed inset-0 z-[60] bg-black/40 flex items-center justify-center p-4">
+        <dialog ref={dialog} className="mx-auto my-auto max-w-[95vw] rounded-xl backdrop:bg-black/40" aria-labelledby="report-title" onCancel={e=>{if(isSubmittingIssue)e.preventDefault();else setIsReportIssueOpen(false)}}>
           <div className="w-full max-w-md bg-background rounded-xl border shadow-xl p-5">
-            <h3 className="text-lg font-semibold mb-1">Report an Issue</h3>
-            <p className="text-sm text-muted-foreground mb-4">Tell us what went wrong.</p>
+            <h2 id="report-title" className="text-lg font-semibold mb-1">{location.pathname==="/contact"?"Contact PDF Ghar":"Report an Issue"}</h2>
+            <p className="text-sm text-muted-foreground mb-4">Describe the issue or question. Omit private details.</p>
 
             <textarea
-              maxLength={10000}
+              aria-label="Message" maxLength={10000}
                   value={issueMessage}
               onChange={(e) => setIssueMessage(e.target.value)}
               placeholder="Describe the issue..."
               className="w-full min-h-[110px] p-3 border rounded-md bg-background text-foreground"
             />
             <input
-              value={issueEmail}
+              aria-label="Email (optional)" type="email" value={issueEmail}
               onChange={(e) => setIssueEmail(e.target.value)}
               placeholder="Your email (optional)"
               className="w-full mt-3 p-2.5 border rounded-md bg-background text-foreground"
             />
             <input
-              type="file"
+              aria-label="Optional screenshot" type="file"
               accept="image/png,image/jpeg,image/webp"
               onChange={(e) => setIssueImage(e.target.files?.[0] || null)}
               className="w-full mt-3 text-sm"
@@ -453,11 +468,11 @@ export const Header = () => {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       )}
 
       {showIssueThanks && (
-        <div className="fixed bottom-5 right-5 z-[70] bg-green-600 text-white px-4 py-2.5 rounded-lg shadow-lg">
+        <div role="status" className="fixed bottom-5 right-5 z-[70] bg-green-600 text-white px-4 py-2.5 rounded-lg shadow-lg">
           Thank you! Your issue has been submitted.
         </div>
       )}

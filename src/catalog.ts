@@ -37,6 +37,25 @@ function tool(
 }
 
 export const tools: Record<string, Tool> = {
+  "rotate-and-merge-pdf": tool(
+    "Rotate and Merge PDF",
+    "Rotate and Merge PDF Files Online",
+    "Rotate sideways documents individually and merge PDFs in the right order. Adjust each file by 90, 180 or 270 degrees on your device.",
+    "PDF",
+    true,
+    [
+      "Choose at least two PDFs.",
+      "Use the arrows to reorder files and choose a rotation for each one.",
+      "Save the combined PDF and check each section.",
+    ],
+    "Combine an upright certificate and a sideways scan without rotating the certificate.",
+    "Can I rotate a single page?",
+    "Each setting affects all pages in one file. Split a mixed scan into sections first if only some pages need rotating.",
+    "split-pdf",
+    "organize-pdf",
+    "merge-pdf",
+    "rotate-pdf",
+  ),
   "merge-pdf": tool(
     "Merge PDF",
     "Merge PDF Online Free Without a Watermark",
@@ -51,6 +70,8 @@ export const tools: Record<string, Tool> = {
     "Put a cover letter before your résumé when a recruiter accepts one attachment.",
     "Does merging shrink my files?",
     "Usually the result is close to their combined size. Compress the finished copy if it exceeds the upload limit.",
+    "rotate-and-merge-pdf",
+    "split-pdf",
     "organize-pdf",
     "compress-pdf",
     "rotate-pdf",
@@ -377,18 +398,19 @@ export const tools: Record<string, Tool> = {
     "Type 2,4 to drop two blank backs from a scan.",
     "Is this a redaction tool?",
     "No. Use a dedicated redaction process for confidential information.",
+    "rotate-and-merge-pdf",
     "organize-pdf",
     "split-pdf",
   ),
   "organize-pdf": tool(
     "Organize PDF",
     "Reorder PDF Pages Online",
-    "Rearrange pages by entering the new reading order. Keep every page once and download the reordered PDF.",
+    "Drag PDF pages, use the arrow buttons or type a new reading order. Keep every page once and download the reordered PDF.",
     "PDF",
     true,
     [
       "Select your PDF.",
-      "Type all page numbers in the new order.",
+      "Drag the cards, use the arrows or type the new order.",
       "Save and check the first and last page.",
     ],
     "Type 3,1,2 to move a cover sheet from the end to the front.",

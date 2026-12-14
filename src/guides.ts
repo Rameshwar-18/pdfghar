@@ -2,6 +2,30 @@ export const guides: Record<
   string,
   { title: string; description: string; tools: string[]; sections: string[][] }
 > = {
+  "combine-pdf-tables-excel": {
+    title: "How to combine tables from multiple PDFs in Excel",
+    description:
+      "Prepare several PDF statements for a single Excel workbook. Match the columns, remove repeated headers and check that every amount survived the conversion.",
+    tools: ["pdf-to-excel", "merge-pdf", "split-pdf", "rotate-and-merge-pdf"],
+    sections: [
+      [
+        "Decide what belongs in one table",
+        "For three monthly statements with the same columns, one sheet may be easiest to filter. If the first uses a single amount column and the other two separate debit and credit, convert them separately first. Simply stacking those rows can turn a payment into income.",
+      ],
+      [
+        "Prepare a working copy",
+        "Save the originals. Use Split PDF to extract only the pages with tables. Rotate sideways scans and put them in month order. If the tables share the same layout you can merge the pages into one PDF before conversion. Keep the result under the 25 MB upload limit.",
+      ],
+      [
+        "Build a consistent worksheet",
+        "Use PDF to Excel on the prepared PDF or on each statement separately. Open every resulting worksheet. Create a new sheet with a single header row and add a Source column for the month. Copy the data rows under matching headings. Leave out repeated headings, opening balances and subtotal lines when adding up individual transactions.",
+      ],
+      [
+        "Check the numbers",
+        "Compare row counts and totals for each month against its original. For instance, a printed 1,250.00 can import as text and disappear from a SUM formula. Keep identifiers such as 00127 formatted as text. For a scan, compare the extracted digits line by line before relying on them.",
+      ],
+    ],
+  },
   "compress-pdf-200kb": {
     title: "How to compress a PDF to 200 KB for an application",
     description:

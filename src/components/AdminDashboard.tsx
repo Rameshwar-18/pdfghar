@@ -407,6 +407,7 @@ export const AdminDashboard = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showNotifications]);
 
+  const [byTool,setByTool]=useState<Array<[string,{completed:number;failed:number}]>>([]);
   // Real-time data calculation from database
   useEffect(() => {
     let active = true;
@@ -418,14 +419,20 @@ export const AdminDashboard = () => {
       const rangeStart = new Date(now - rangeMinutes * 60 * 1000);
       // Count the full time window independently of the current history page.
       let totalJobs = 0, failedJobs = 0, timed = 0, elapsed = 0;
+      const totals=new Map<string,{completed:number;failed:number}>();
       while (active) {
         const { data, error } = await supabase.from('file_processing_jobs')
-          .select('status,processing_time_ms')
+          .select('job_type,status,processing_time_ms')
           .gte('created_at', rangeStart.toISOString()).lte('created_at', new Date(now).toISOString())
           .order('created_at').order('id').range(totalJobs, totalJobs + 499);
         if (error || !active) return;
         for (const row of data) {
           totalJobs++;
+          if(row.status==="completed" || row.status==="failed"){
+            const result=totals.get(row.job_type)??{completed:0,failed:0};
+            if(row.status==="completed")result.completed++;else result.failed++;
+            totals.set(row.job_type,result);
+          }
           if (row.status === 'failed') failedJobs++;
           if (row.status === 'completed' && row.processing_time_ms != null) {
             timed++;
@@ -444,6 +451,7 @@ export const AdminDashboard = () => {
       // Calculate error rate
       const errorRate = totalJobs > 0 ? (failedJobs / totalJobs) * 100 : 0;
 
+      setByTool(Array.from(totals.entries()).sort(([,a],[,b])=>b.completed+b.failed-a.completed-a.failed));
       setRealTimeData({
         conversionsPerMinute: Number(conversionsPerMinute.toPrecision(3)),
         averageProcessingTime: Math.round(averageProcessingTime),
@@ -1697,6 +1705,14 @@ export const AdminDashboard = () => {
             </div>
 
 
+            <section className="bg-card p-6 rounded-lg border overflow-auto">
+              <h3 className="text-xl font-semibold">Server tool success rates</h3>
+              <p className="text-sm text-muted-foreground mt-1 mb-3">Completed and failed conversions · {selectedTimeRange}. Browser-only tools and cancelled jobs are excluded.</p>
+              {byTool.length?<table className="w-full text-left text-sm"><thead><tr><th>Tool</th><th>Attempts</th><th>Failed</th><th>Success</th></tr></thead>
+              <tbody>{byTool.map(([tool,{completed,failed}])=><tr key={tool} className="border-t">
+                <th scope="row" className="font-medium py-2">{tool}</th><td>{completed+failed}</td><td>{failed}</td><td>{(completed*100/(completed+failed)).toFixed(1)}%</td>
+              </tr>)}</tbody></table>:<p>No results for this time range.</p>}
+            </section>
             {/* Real-time Activity Feed */}
             <div className="bg-card p-6 rounded-lg border">
               <div className="flex items-center justify-between mb-4">

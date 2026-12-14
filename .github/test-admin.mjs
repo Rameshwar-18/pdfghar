@@ -45,7 +45,9 @@ try {
   await page.fill('#password', 'mock-password');
   await page.getByText('Access Admin Dashboard').click();
   await page.getByText('All Systems Operational').waitFor();
-  await page.getByText('conversion-0', { exact: true }).waitFor();
+  await page.getByText('conversion-0', { exact: true }).first().waitFor();
+  await page.getByText('Server tool success rates').waitFor();
+  await page.getByText('100.0%', {exact:true}).first().waitFor();
   for (const percent of ['12.0%', '25.0%', '50.0%']) await page.getByText(percent, { exact: true }).waitFor();
   await page.getByRole('button', { name: /^Jobs/ }).click();
   await page.getByText(/25 results.*Page 1 of 2/).waitFor();

@@ -1,3 +1,5 @@
+import {startTool} from "@/lib/toolEvents";
+import {useHindi} from "@/hindi";
 import {ToolGuide} from "@/components/ToolGuide";
 import { useTransfer } from "@/hooks/useTransfer";
 import { useState } from "react";
@@ -32,6 +34,7 @@ interface CompressionResult {
 }
 
 const CompressPDF = () => {
+  const hi=useHindi();
   const [file, setFile] = useState<File | null>(null);
   const [level, setLevel] = useState<CompressionLevel>("recommended");
   const [goal,setGoal]=useState("");
@@ -59,6 +62,7 @@ const CompressPDF = () => {
   const handleCompress = async () => {
     if (!file) return;
     setIsProcessing(true);
+    const finish=startTool(!!goal);
     try {
       if(goal){
         const {signal,update}=transfer.begin()
@@ -67,6 +71,7 @@ const CompressPDF = () => {
         downloadFile(output,"compressed.pdf")
         setResult({originalSize:file.size,compressedSize:output.size,savingsPercent:((1-output.size/file.size)*100).toFixed(1)})
         toast({title:output===file?"Already within the limit":"Target met",description:output.size+" bytes"})
+        finish("success");
         return
       }
       const response = await postFile("compress-pdf", file, { level }, transfer.begin());
@@ -79,8 +84,10 @@ const CompressPDF = () => {
 
       setResult({ originalSize, compressedSize, savingsPercent: savings });
       toast({ title: "Compression complete!", description: `${formatSize(originalSize)} → ${formatSize(compressedSize)} (${savings}% saved)` });
+      finish("success");
     } catch (error) {
       const reason = transfer.failed(error);
+      finish(reason ? "failed" : "cancelled");
       if (!reason) return;
       toast({ title: "Compression failed", description: reason, variant: "destructive" });
     } finally {
@@ -102,18 +109,16 @@ const CompressPDF = () => {
         </div>
       )}
 
-      <input {...getInputProps()} />
+      <input aria-label={hi?"इनपुट फ़ाइल":"Choose input file"} {...getInputProps()} />
       {previewError && <p className="text-center text-destructive p-3" role="alert">{previewError}</p>}
 
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!file ? (
           <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              Compress PDF
+              {hi?.[0]??"Compress PDF"}
             </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
-              Reduce PDF file size while maintaining quality
-            </p>
+            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">{hi?.[1]??"Reduce PDF file size while maintaining quality"}</p>
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
@@ -122,10 +127,10 @@ const CompressPDF = () => {
                   onClick={open}
                   className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
-                  Select PDF files
+                  {hi?"फ़ाइल चुनें":"Select PDF files"}
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: {serverLimit.label} per file</p>
+                <p className="text-muted-foreground text-xs mt-1">Max file size: {serverLimit.label} per file</p>
                 <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
               </div>
             </div>
@@ -258,7 +263,7 @@ const CompressPDF = () => {
                   ) : transfer.retry ? "Retry" : (
                     <>
                       <Download className="h-5 w-5" />
-                      Compress PDF
+                      {hi?.[0]??"Compress PDF"}
                     </>
                   )}
                 </button>
@@ -269,13 +274,6 @@ const CompressPDF = () => {
       </main>
 
       <ToolGuide/>
-      <footer className="border-t py-6">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-xs text-muted-foreground">
-            © PDF Ghar {new Date().getFullYear()} ® - Your PDF Editor
-          </p>
-        </div>
-      </footer>
     </div>
   );
 };
