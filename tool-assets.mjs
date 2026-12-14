@@ -7,7 +7,7 @@ export async function prepareAssets(dir) {
     .webp({ quality: 90 })
     .toFile(dir + "/brand.webp");
   await sharp("public/Logo.jpg")
-    .resize(64)
+    .resize(192, 192, { fit: "contain", background: "#fff" })
     .png()
     .toFile(dir + "/icon.png");
   await mkdir(dir + "/local", { recursive: true });

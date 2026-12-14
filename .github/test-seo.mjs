@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
+import sharp from "sharp";
 const baseURL = "http://127.0.0.1:4173";
+const icon = await fetch(baseURL + "/icon.png");
+assert.equal(icon.status, 200);
+assert.match(icon.headers.get("content-type"), /^image\/png/);
+const { width, height } = await sharp(Buffer.from(await icon.arrayBuffer())).metadata();
+assert.equal(width, 192);
+assert.equal(height, width);
 const xml = await (await fetch(baseURL + "/sitemap.xml")).text();
 const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 assert.ok(urls.length >= 34);
@@ -11,6 +18,7 @@ for (const url of urls) {
   const path = new URL(url).pathname;
   const html = await (await fetch(baseURL + path)).text();
   assert.equal(html.match(/<h1\b/g)?.length, 1, path);
+  assert.ok(html.includes('<link rel="icon" type="image/png" sizes="192x192" href="/icon.png"'), path);
   assert.ok(html.includes('<html lang="en">'), path);
   assert.doesNotMatch(html, /href="\/hi"|lang=hi|[\u0900-\u097f]/, path);
   assert.ok(html.includes('rel="canonical" href="' + url + '"'), path);
@@ -58,6 +66,13 @@ try {
   ]) {
     await page.goto(path);
     await page.locator("html[data-ready]").waitFor();
+    if (path === "/") {
+      assert.equal(await page.title(), "PDF Ghar – Free Online PDF Tools | Merge, Split & Compress");
+      const description = await page.locator('meta[name="description"]').getAttribute("content");
+      assert.match(description, /Uploaded files are automatically deleted after processing\.$/);
+      for (const tag of ['meta[property="og:description"]', 'meta[name="twitter:description"]'])
+        assert.equal(await page.locator(tag).getAttribute("content"), description);
+    }
     await page.waitForLoadState("networkidle");
     await page
       .waitForFunction(() => window.lcp > 0, null, { timeout: 3000 })

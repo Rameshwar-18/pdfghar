@@ -2,9 +2,9 @@ import { tools } from "./catalog";
 import { guides } from "./guides";
 export const pages: Record<string, { title: string; description: string }> = {
   "/": {
-    title: "Free PDF Tools Online – Merge, Compress and Convert",
+    title: "PDF Ghar – Free Online PDF Tools | Merge, Split & Compress",
     description:
-      "Convert documents, organise PDF pages and resize images for applications. Use PDF Ghar online without signing up.",
+      "Merge, split, compress and convert PDFs to Word, Excel or JPG for free. No signup required. Uploaded files are automatically deleted after processing.",
   },
   "/about": {
     title: "About PDF Ghar",
@@ -40,9 +40,8 @@ export function metadata(path: string) {
   const page = pages[path],
     tool = tools[path.slice(1)],
     article = path.startsWith("/blog/");
-  const title =
-    (page?.title ?? (path === "/admin" ? "Admin" : "Page not found")) +
-    " | PDF Ghar";
+  const pageTitle = page?.title ?? (path === "/admin" ? "Admin" : "Page not found");
+  const title = path === "/" ? pageTitle : pageTitle + " | PDF Ghar";
   const description = page?.description ?? "";
   const url = "https://pdfghar.in" + path;
   const schema = page
