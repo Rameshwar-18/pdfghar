@@ -6,14 +6,14 @@ import {
 } from "lucide-react";
 
 const stats = [
-  { value: "16+", label: "PDF Tools" },
+  { value: "25", label: "PDF Tools" },
   { value: "100%", label: "Free to Use" },
   { value: "Fast", label: "Processing" },
-  { value: "0", label: "Files Stored" },
+  { value: "0", label: "Documents retained" },
 ];
 
 const values = [
-  { icon: Shield, color: "#4caf50", title: "Privacy by Design", desc: "Your files are never stored on our servers. Everything is processed and automatically deleted your documents stay yours." },
+  { icon: Shield, color: "#4caf50", title: "Privacy by Design", desc: "Local tools keep files on your device. Server tools temporarily store files during conversion." },
   { icon: Zap, color: "#2196f3", title: "Blazing Fast", desc: "Powered by modern web technologies and optimized algorithms to process your files in seconds, not minutes." },
   { icon: Users, color: "#7c4dff", title: "Built for Everyone", desc: "Whether you're a student, professional, or business owner our tools are designed to be intuitive and accessible." },
   { icon: Globe, color: "#00bcd4", title: "Works Anywhere", desc: "No downloads, no installations. Use PDF Ghar on any device with a browser desktop, tablet, or mobile." },
@@ -35,7 +35,7 @@ const tools = [
 const About = () => {
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      <Header />
+      <Header /><main>
 
       {/* Hero */}
       <section className="relative overflow-hidden bg-[#f5f5f5] dark:bg-[#1a1a2e] py-20 md:py-28">
@@ -137,7 +137,7 @@ const About = () => {
         <div className="container mx-auto px-4 text-center">
           <div className="max-w-2xl mx-auto">
             <img
-              src="/Logo.png"
+              src="/Logo.jpg"
               alt="Pdf Ghar Logo"
               className="h-44 w-auto object-contain mx-auto mb-6"
             />
@@ -154,7 +154,7 @@ const About = () => {
             </Link>
           </div>
         </div>
-      </section>
+      </section></main>
 
     </div>
   );

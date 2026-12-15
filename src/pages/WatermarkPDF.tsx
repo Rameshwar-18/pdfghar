@@ -1,14 +1,14 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import {startTool} from "@/lib/toolEvents";
+import {ToolGuide} from "@/components/ToolGuide";
+import { useState, useRef } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
 import { Upload, X, Bold, Italic, Grid3X3 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
-import { watermarkPDF, WatermarkConfig } from "@/lib/pdfOperations";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+import type { WatermarkConfig } from "@/lib/pdfOperations";
+import { usePdfPreview } from "@/hooks/usePdfPreview";
+import { browserLimit } from "@/lib/uploads";
 
 type Position = WatermarkConfig["position"];
 
@@ -43,8 +43,6 @@ const positionGrid: { key: Position; row: number; col: number }[] = [
 
 const WatermarkPDF = () => {
   const [file, setFile] = useState<File | null>(null);
-  const [thumbnails, setThumbnails] = useState<string[]>([]);
-  const [pageCount, setPageCount] = useState(0);
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
 
@@ -59,55 +57,21 @@ const WatermarkPDF = () => {
   const [mosaic, setMosaic] = useState(false);
   const [rotation, setRotation] = useState(45);
 
-  const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
   const colorInputRef = useRef<HTMLInputElement>(null);
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    if (acceptedFiles.length > 0) {
-      if (acceptedFiles[0].size > MAX_FILE_SIZE) {
-        toast({ title: "File too large", description: `Maximum file size is 25 MB. Your file is ${(acceptedFiles[0].size / 1024 / 1024).toFixed(1)} MB.`, variant: "destructive" });
-        return;
-      }
-      setFile(acceptedFiles[0]);
-    }
-  }, [toast]);
-
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop,
+    onDropAccepted: ([selected]) => {
+      setFile(selected);
+    },
+    ...browserLimit.options,
+    disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
     multiple: false,
-    maxSize: MAX_FILE_SIZE,
     noClick: true,
     noKeyboard: true,
   });
 
-  useEffect(() => {
-    if (!file) { setThumbnails([]); setPageCount(0); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        const count = pdf.numPages;
-        if (!cancelled) setPageCount(count);
-        const thumbs: string[] = [];
-        for (let i = 1; i <= Math.min(count, 20); i++) {
-          const page = await pdf.getPage(i);
-          const viewport = page.getViewport({ scale: 0.4 });
-          const canvas = document.createElement("canvas");
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          const ctx = canvas.getContext("2d")!;
-          await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-          thumbs.push(canvas.toDataURL("image/png"));
-        }
-        if (!cancelled) setThumbnails(thumbs);
-      } catch {
-        if (!cancelled) { setThumbnails([]); setPageCount(0); }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [file]);
+  const { thumbnails, pageCount, error: previewError } = usePdfPreview(file, 20, 0.4);
 
   const handleWatermark = async () => {
     if (!file || !text.trim()) {
@@ -115,6 +79,7 @@ const WatermarkPDF = () => {
       return;
     }
     setIsProcessing(true);
+    const finish=startTool();
     try {
       const config: WatermarkConfig = {
         text: text.trim(),
@@ -122,10 +87,13 @@ const WatermarkPDF = () => {
         color: { r: color.r, g: color.g, b: color.b },
         opacity, position, mosaic, rotation,
       };
+      const { watermarkPDF } = await import("@/lib/pdfOperations");
       await watermarkPDF(file, config);
       toast({ title: "Watermark added!", description: "Your watermarked PDF has been downloaded." });
-    } catch (error: any) {
-      toast({ title: "Watermark failed", description: error?.message || "Please try again.", variant: "destructive" });
+      finish("success");
+    } catch (error) {
+      finish("failed");
+      toast({ title: "Watermark failed", description: error instanceof Error ? error.message : "Please try again.", variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
@@ -138,7 +106,7 @@ const WatermarkPDF = () => {
     setColor({ r, g, b, hex });
   };
 
-  const getWatermarkPreviewStyle = (thumbIdx: number) => {
+  const getWatermarkPreviewStyle = () => {
     if (!text.trim()) return null;
     const posMap: Record<Position, string> = {
       "top-left": "top-2 left-2",
@@ -168,7 +136,8 @@ const WatermarkPDF = () => {
         </div>
       )}
 
-      <input {...getInputProps()} />
+      <input aria-label="Choose input file" {...getInputProps()} />
+      {previewError && <p className="text-center text-destructive p-3" role="alert">{previewError}</p>}
 
       <main className="flex-1 flex flex-col items-center px-4">
         {!file ? (
@@ -176,21 +145,19 @@ const WatermarkPDF = () => {
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
               Watermark PDF
             </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
-              Stamp text over your PDF pages. Choose font, size, color, and placement.
-            </p>
+            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">Stamp text over your PDF pages. Choose font, size, color, and placement.</p>
             <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center min-w-[280px] sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
                   Select PDF file
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDF here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-muted-foreground text-xs mt-1">Max file size: {browserLimit.label} per file</p>
               </div>
             </div>
           </div>
@@ -235,7 +202,7 @@ const WatermarkPDF = () => {
                       {/* Watermark preview overlay */}
                       {text.trim() && !mosaic && (
                         <div
-                          className={`absolute ${getWatermarkPreviewStyle(idx)} pointer-events-none`}
+                          className={`absolute ${getWatermarkPreviewStyle()} pointer-events-none`}
                           style={{
                             color: color.hex,
                             opacity: opacity,
@@ -243,7 +210,7 @@ const WatermarkPDF = () => {
                             fontFamily: fontFamily === "times" ? "Times New Roman" : fontFamily === "courier" ? "Courier New" : "Arial",
                             fontWeight: bold ? "bold" : "normal",
                             fontStyle: italic ? "italic" : "normal",
-                            transform: `${getWatermarkPreviewStyle(idx)?.includes("translate") ? "" : ""}rotate(${rotation}deg)`,
+                            rotate: `${-rotation}deg`,
                             whiteSpace: "nowrap",
                             maxWidth: "90%",
                             overflow: "hidden",
@@ -263,7 +230,7 @@ const WatermarkPDF = () => {
                               fontFamily: fontFamily === "times" ? "Times New Roman" : fontFamily === "courier" ? "Courier New" : "Arial",
                               fontWeight: bold ? "bold" : "normal",
                               fontStyle: italic ? "italic" : "normal",
-                              transform: `rotate(${rotation}deg)`,
+                              transform: `rotate(${-rotation}deg)`,
                               transformOrigin: "center center",
                               position: "absolute", top: "-25%", left: "-25%",
                             }}
@@ -312,7 +279,7 @@ const WatermarkPDF = () => {
                       {/* Font family */}
                       <select
                         value={fontFamily}
-                        onChange={(e) => setFontFamily(e.target.value as any)}
+                        onChange={(e) => setFontFamily(e.target.value as WatermarkConfig["fontFamily"])}
                         className="border rounded-lg px-2 py-2 text-xs bg-background text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40"
                       >
                         {fontFamilies.map((f) => (
@@ -477,13 +444,7 @@ const WatermarkPDF = () => {
         )}
       </main>
 
-      <footer className="border-t py-6 mt-8">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-xs text-muted-foreground">
-            © PDF Ghar {new Date().getFullYear()} ® - Your PDF Editor
-          </p>
-        </div>
-      </footer>
+      <ToolGuide/>
     </div>
   );
 };

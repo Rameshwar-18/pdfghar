@@ -1,17 +1,9 @@
 User-agent: *
 Allow: /
-Disallow: /admin
+# The admin page must be crawlable for its noindex directive to be read.
 Disallow: /api/
 Disallow: /*.json$
 Disallow: /src/
-
-# Allow Google to crawl CSS & JS
-User-agent: Googlebot
-Allow: /*.js$
-Allow: /*.css$
-Allow: /*.png$
-Allow: /*.jpg$
-Allow: /*.svg$
 
 # Block bad bots
 User-agent: AhrefsBot

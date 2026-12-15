@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Clock, Trash2, CheckCircle, AlertCircle, Play, RefreshCw } from 'lucide-react';
+import { Clock, CheckCircle, AlertCircle, Play, RefreshCw } from 'lucide-react';
 import { fileExpirationService } from '@/lib/fileExpirationService';
 import { databaseService } from '@/lib/databaseService';
 
@@ -14,7 +14,7 @@ export const FileExpirationTest = () => {
     testDuration: number;
     error?: string;
   } | null>(null);
-  const [expirationStats, setExpirationStats] = useState<any>(null);
+  const [expirationStats, setExpirationStats] = useState<Awaited<ReturnType<typeof fileExpirationService.getExpirationStats>> | null>(null);
 
   const runExpirationTest = async () => {
     setTestStatus('running');
@@ -27,23 +27,20 @@ export const FileExpirationTest = () => {
       const testFiles = [
         {
           name: 'test-file-1.pdf',
-          path: 'test/expiration-test-1.pdf',
           size: 1024 * 100, // 100KB
           mimeType: 'application/pdf'
         },
         {
           name: 'test-file-2.docx',
-          path: 'test/expiration-test-2.docx',
           size: 1024 * 200, // 200KB
           mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
         }
       ];
 
-      // Schedule files for deletion
-      await fileExpirationService.scheduleMultipleFilesDeletion(
-        'test-job-id',
-        testFiles
-      );
+      // Keep this test isolated from unrelated expired files in the same bucket.
+      const ids = await Promise.all(testFiles.map(file =>
+        databaseService.recordFileUpload(file.name, `test/${crypto.randomUUID()}/${file.name}`, file.size, file.mimeType)
+      ));
 
       const filesCreated = testFiles.length;
       setTestResults({
@@ -55,7 +52,12 @@ export const FileExpirationTest = () => {
       await new Promise(resolve => setTimeout(resolve, 90000));
 
       // Check if files were deleted
-      const deletedCount = await fileExpirationService.manualExpirationCleanup();
+      await fileExpirationService.manualExpirationCleanup(ids);
+      const { data: remaining, error } = await databaseService.supabase
+        .from('file_uploads').select('id').in('id', ids);
+      if (error) throw error;
+      const deletedCount = ids.length - remaining.length;
+      if (remaining.length) throw new Error("Some test records have not expired yet.");
       
       const endTime = Date.now();
       const testDuration = Math.round((endTime - startTime) / 1000);
@@ -159,7 +161,7 @@ export const FileExpirationTest = () => {
               {testStatus === 'completed' && (
                 <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                   <p className="text-sm text-green-700">
-                    ✅ Test completed successfully! Files were automatically deleted after expiration.
+                    The test records were deleted after expiration.
                   </p>
                 </div>
               )}

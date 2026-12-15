@@ -1,18 +1,17 @@
+# 1 vCPU / 6 GiB host. Container limits total 4.5 GiB, leaving 1.5 GiB for the host.
 services:
   redis:
     image: redis:7-alpine
     container_name: redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    mem_limit: 384m
     restart: always
-    command: >
-      sh -c "redis-server
-      --appendonly yes
-      --save 60 1
-      --loglevel warning
-      --requirepass \"${REDIS_PASSWORD:-change-this-redis-password}\""
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction", "--loglevel", "warning", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD}"]
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-change-this-redis-password}", "PING"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?Set REDIS_PASSWORD}", "PING"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -22,14 +21,22 @@ services:
   libreoffice-api:
     build: .
     container_name: libreoffice-api
+    init: true
     restart: always
     environment:
       - PORT=3000
-      - API_KEY=${API_KEY:-change-this-to-a-secure-key}
-      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://pdfghar.in,https://www.pdfghar.in,http://localhost:8080}
-      - PYTHON_API_URL=http://python-api:3001
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-change-this-redis-password}@redis:6379/0
-      - QUEUE_CONCURRENCY=${QUEUE_CONCURRENCY:-2}
+      - SUPABASE_URL=${SUPABASE_URL:-}
+      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY:-}
+      - GLOBAL_RATE_LIMIT_MAX=${GLOBAL_RATE_LIMIT_MAX:-500}
+      - HEAVY_RATE_LIMIT_MAX=${HEAVY_RATE_LIMIT_MAX:-80}
+      - SERVER_API_KEY=${SERVER_API_KEY:-}
+      - TRUST_NGINX=true
+      - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-https://pdfghar.in,https://www.pdfghar.in}
+      - PYTHON_API_URL=${PYTHON_API_URL:-http://python-api:3001}
+      - REDIS_URL=redis://redis:6379/0
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+      - QUEUE_MAX_WAITING=${QUEUE_MAX_WAITING:-5}
+      - QUEUE_CONCURRENCY=${QUEUE_CONCURRENCY:-1}
     volumes:
       - /tmp/lo-uploads:/tmp/uploads
       - /tmp/lo-outputs:/tmp/outputs
@@ -39,7 +46,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 250M
+          memory: 2560M
           cpus: '1.0'
     networks:
       - app-network
@@ -47,13 +54,16 @@ services:
   python-api:
     build: ./python-service
     container_name: python-api
+    init: true
     restart: always
     environment:
       - FLASK_ENV=production
+      - OMP_NUM_THREADS=1
+      - OPENBLAS_NUM_THREADS=1
     volumes:
       - /tmp/python-uploads:/tmp/python-uploads
       - /tmp/python-outputs:/tmp/python-outputs
-    mem_limit: 700m
+    mem_limit: 1536m
     memswap_limit: 2g
     cpus: '1.0'
     networks:
@@ -62,6 +72,7 @@ services:
   nginx:
     image: nginx:alpine
     container_name: nginx-proxy
+    mem_limit: 128m
     restart: always
     ports:
       - "80:80"

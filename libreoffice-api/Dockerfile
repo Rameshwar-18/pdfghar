@@ -1,11 +1,14 @@
+FROM golang:1.26-bookworm AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify
+COPY *.go ./
+RUN CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go build -trimpath -o /api .
+
 FROM ubuntu:24.04
-
-# Prevent interactive prompts during install
 ENV DEBIAN_FRONTEND=noninteractive
-ENV NODE_ENV=production
-
-# Install LibreOffice, Ghostscript, Java, Node.js
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3-uno \
     libreoffice-core \
     libreoffice-writer \
     libreoffice-calc \
@@ -18,20 +21,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     fonts-noto \
     fonts-noto-cjk \
     curl \
-    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get install -y nodejs \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
 # Create app directory
 WORKDIR /app
 
-# Copy package files and install deps reproducibly
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --no-audit --no-fund
-
-# Copy server code
-COPY server.js ./
+COPY --from=build /api /app/api
+COPY office.py ./
 
 # Create temp directories
 RUN mkdir -p /tmp/uploads /tmp/outputs
@@ -47,5 +44,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 RUN useradd -m appuser && chown -R appuser:appuser /app /tmp/uploads /tmp/outputs
 USER appuser
 
-CMD ["node", "server.js"]
+CMD ["/app/api"]
 

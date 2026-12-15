@@ -40,11 +40,7 @@ export class CleanupService {
 
   private async performCleanup(): Promise<void> {
     try {
-      const result = await databaseService.checkStorageAndCleanup();
-
-      if (result.shouldCleanup && result.currentUsage > 90) {
-        await databaseService.aggressiveCleanup();
-      }
+      await databaseService.checkStorageAndCleanup();
     } catch {
       // Silently ignore — will retry on next interval
     }
@@ -135,53 +131,8 @@ export class CleanupService {
   }
 
   // Emergency cleanup - remove all files older than 30 minutes
-  async emergencyCleanup(): Promise<number> {
-    try {
-      const cutoffDate = new Date();
-      cutoffDate.setMinutes(cutoffDate.getMinutes() - 30); // 30 minutes ago
-
-      // Get files older than 30 minutes
-      const { data: oldFiles, error: fetchError } = await databaseService.supabase
-        .from('file_uploads')
-        .select('file_path')
-        .lt('created_at', cutoffDate.toISOString());
-
-      if (fetchError) {
-        console.error('Error fetching old files:', fetchError);
-        return 0;
-      }
-
-      if (!oldFiles || oldFiles.length === 0) {
-        return 0;
-      }
-
-      // Delete from storage
-      const filePaths = oldFiles.map(file => file.file_path);
-      const { error: deleteError } = await databaseService.supabase.storage
-        .from('pdf-files')
-        .remove(filePaths);
-
-      if (deleteError) {
-        console.error('Error deleting old files from storage:', deleteError);
-        return 0;
-      }
-
-      // Delete from database
-      const { error: dbError } = await databaseService.supabase
-        .from('file_uploads')
-        .delete()
-        .lt('created_at', cutoffDate.toISOString());
-
-      if (dbError) {
-        console.error('Error deleting old file records:', dbError);
-        return 0;
-      }
-
-      return oldFiles.length;
-    } catch (error) {
-      console.error('Error during emergency cleanup:', error);
-      return 0;
-    }
+  emergencyCleanup(): Promise<number> {
+    return databaseService.cleanupBefore(new Date(Date.now() - 30 * 60 * 1000));
   }
 }
 

@@ -1,0 +1,224 @@
+name: PDF Ghar CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, testing]
+  workflow_dispatch:
+    inputs:
+      deploy_api:
+        description: Deploy the tested API to production over SSH
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      api_changed: ${{ steps.changes.outputs.api_changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect API or deployment changes
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before || github.event.pull_request.base.sha }}
+        run: |
+          api_changed=false
+          test_api=true
+          if [[ -n "$BEFORE" ]] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            # Compare the full push, including merges, deletions and nested files.
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- libreoffice-api/; then
+              if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- .github/deploy-api.sh .github/workflows/ci-cd.yml; then
+                test_api=false
+              fi
+            else
+              status=$?
+              [[ "$status" == 1 ]] || exit "$status"
+              api_changed=true
+            fi
+          fi
+          echo "api_changed=$api_changed" >> "$GITHUB_OUTPUT"
+          echo "test_api=$test_api" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Check and build frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm run typecheck
+          VITE_SUPABASE_URL=https://auth.invalid VITE_SUPABASE_ANON_KEY=sb_publishable_mock VITE_LIBREOFFICE_API_URL=https://conversion.invalid VITE_LIBREOFFICE_API_KEY=obsolete-key-ci-sentinel npm run build
+          if grep -rqiE 'obsolete-key-ci-sentinel|x-api-key|VITE_LIBREOFFICE_API_KEY' dist; then
+            echo "Unexpected API credential reference in frontend"
+            exit 1
+          fi
+
+      - name: Check browser requests and every public tool without live services
+        run: |
+          node_modules/.bin/vite preview --host 127.0.0.1 --port 4173 --strictPort &
+          preview=$!
+          trap 'kill "$preview"' EXIT
+          curl -fsS --retry 8 --retry-delay 1 --retry-connrefused http://127.0.0.1:4173/ -o /dev/null
+          node .github/test-frontend.mjs
+          node .github/test-admin.mjs
+          node .github/test-workflows.mjs
+
+      - name: Test Supabase policies on disposable PostgreSQL
+        run: |
+          docker run -d --name ci-postgres --network none -e POSTGRES_PASSWORD=ci-only postgres:16-alpine
+          trap 'docker rm -f ci-postgres' EXIT
+          docker cp supabase/setup.sql ci-postgres:/tmp/setup.sql
+          for _ in {1..30}; do
+            if docker exec ci-postgres pg_isready -h 127.0.0.1 -U postgres; then break; fi
+            sleep 1
+          done
+          docker exec -i ci-postgres psql -U postgres -v ON_ERROR_STOP=1 < .github/test-supabase.sql
+
+      - name: Check API and deployment scripts
+        run: |
+          bash -n .github/deploy-api.sh
+          bash -n libreoffice-api/troubleshoot-connection.sh
+          (cd libreoffice-api && docker build --target build -t pdfghar-api-test .)
+          python3 -m py_compile libreoffice-api/office.py libreoffice-api/fixtures.py libreoffice-api/python-service/app.py libreoffice-api/test_conversions.py
+          REDIS_PASSWORD=ci-only-redis-password docker compose -f libreoffice-api/docker-compose.yml config --quiet
+
+      - name: Test the Docker stack with a temporary TLS certificate
+        if: steps.changes.outputs.test_api == 'true'
+        working-directory: libreoffice-api
+        env:
+          SERVER_API_KEY: ci-only-integration-key-not-for-production
+          REDIS_PASSWORD: ci-only-redis-password
+        run: |
+          # These paths exist only on the disposable GitHub runner.
+          cert=/etc/letsencrypt/live/api.pdfghar.in
+          sudo mkdir -p "$cert"
+          sudo openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -subj /CN=api.pdfghar.in -addext subjectAltName=DNS:api.pdfghar.in \
+            -out "$cert/fullchain.pem" -keyout "$cert/privkey.pem" 2>/dev/null
+          sudo install -d -m 1777 /tmp/{lo,python}-{uploads,outputs}
+          docker compose up --build -d --wait --wait-timeout 180
+          docker compose exec -T nginx nginx -t
+          docker compose exec -T python-api curl -fsS http://localhost:3001/health |
+            jq -e '.status == "ok" and (.services | all)'
+          curl_args=(--resolve api.pdfghar.in:443:127.0.0.1 --cacert "$cert/fullchain.pem" -fsS)
+          curl "${curl_args[@]}" https://api.pdfghar.in/health | jq -e '.status == "ok"'
+          echo '<html><body>PDF Ghar CI</body></html>' > "$RUNNER_TEMP/sample.html"
+          ticket=$(curl "${curl_args[@]}" -H 'Origin: https://pdfghar.in' -H 'Content-Type: application/json' \
+            -d '{"route":"convert/html-to-pdf"}' https://api.pdfghar.in/conversion-ticket | jq -er .ticket)
+          curl "${curl_args[@]}" --max-time 150 -H 'Origin: https://pdfghar.in' -H "X-Conversion-Ticket: $ticket" \
+            -F "file=@$RUNNER_TEMP/sample.html;type=text/html" \
+            https://api.pdfghar.in/convert/html-to-pdf -o "$RUNNER_TEMP/sample.pdf"
+          test "$(head -c 5 "$RUNNER_TEMP/sample.pdf")" = '%PDF-'
+          # Use an unsupported route so this checks transport and upload limits only.
+          truncate -s 25M "$RUNNER_TEMP/limit.pdf"
+          check_limit() {
+            curl --resolve api.pdfghar.in:443:127.0.0.1 --cacert "$cert/fullchain.pem" \
+              -sS --max-time 60 -H "x-api-key: $SERVER_API_KEY" -o "$RUNNER_TEMP/result.json" \
+              -w '%{http_code}' -F "file=@$RUNNER_TEMP/limit.pdf;type=application/pdf" \
+              https://api.pdfghar.in/convert/unsupported
+          }
+          test "$(check_limit)" = 400
+          grep -Fq 'Unknown conversion type' "$RUNNER_TEMP/result.json"
+          truncate -s +1 "$RUNNER_TEMP/limit.pdf"
+          test "$(check_limit)" = 413
+          truncate -s 0 "$RUNNER_TEMP/limit.pdf"
+          status=$(curl --resolve api.pdfghar.in:443:127.0.0.1 --cacert "$cert/fullchain.pem" \
+            -sS --max-time 30 -H "x-api-key: $SERVER_API_KEY" -o "$RUNNER_TEMP/result.json" \
+            -w '%{http_code}' -F "file=@$RUNNER_TEMP/limit.pdf;type=application/pdf" \
+            https://api.pdfghar.in/compress-pdf)
+          test "$status" = 400
+          grep -Fq 'non-empty file' "$RUNNER_TEMP/result.json"
+          docker compose exec -T libreoffice-api python3 - < fixtures.py
+          docker cp libreoffice-api:/tmp/fixtures "$RUNNER_TEMP/fixtures"
+          docker cp "$RUNNER_TEMP/fixtures" python-api:/tmp/fixtures
+          docker compose exec -T -e SERVER_API_KEY="$SERVER_API_KEY" python-api python - < test_conversions.py
+          docker compose logs libreoffice-api > "$RUNNER_TEMP/api.log"
+          grep -q 'Warm Office conversion 7 completed' "$RUNNER_TEMP/api.log"
+          if grep -q 'Retrying with isolated LibreOffice' "$RUNNER_TEMP/api.log"; then exit 1; fi
+          docker compose exec -T libreoffice-api sh -c 'test -z "$(ls -A /tmp/uploads /tmp/outputs | grep -vE "^(/tmp/.*:|)$")"'
+
+      - name: Show service diagnostics if a Docker check fails
+        if: failure() && steps.changes.outputs.test_api == 'true'
+        working-directory: libreoffice-api
+        run: docker compose logs --tail 50 libreoffice-api python-api
+
+  deploy:
+    needs: ci
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && needs.ci.outputs.api_changed == 'true' &&
+        vars.DEPLOY_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' && inputs.deploy_api))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: pdfghar-production-api
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Reject a superseded API revision
+        run: |
+          git diff --quiet "$GITHUB_SHA" HEAD -- libreoffice-api .github/deploy-api.sh .github/workflows/ci-cd.yml || {
+            echo "::error::The API changed on main during CI. Deploy the latest main revision."
+            exit 1
+          }
+
+      - name: Deploy tested API files over SSH
+        shell: bash
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST || secrets.SERVER_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER || secrets.SERVER_USER || 'ubuntu' }}
+          SSH_PORT: ${{ secrets.SSH_PORT || secrets.SERVER_PORT || '22' }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY || secrets.SERVER_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/home/ubuntu/pdfghar' }}
+        run: |
+          set -euo pipefail
+          : "${SSH_HOST:?Set SSH_HOST}" "${SSH_PRIVATE_KEY:?Set SSH_PRIVATE_KEY}"
+          [[ "$DEPLOY_PATH" =~ ^/[a-zA-Z0-9_./-]+$ && "$DEPLOY_PATH" != *..* ]] || exit 1
+          umask 077
+          keys=$(mktemp -d)
+          trap 'rm -rf -- "$keys"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$keys/id"
+          host_options=()
+          if [[ -n "$SSH_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > "$keys/known_hosts"
+          else
+            # Public server identity verified through the existing trusted SSH connection.
+            echo 'pdfghar-production ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOlHzDQPBEkxSjM1cmLdowAZ7yuciBkpedjglBPIXKvN' > "$keys/known_hosts"
+            host_options=(-o HostKeyAlias=pdfghar-production)
+          fi
+          unset SSH_PRIVATE_KEY SSH_KNOWN_HOSTS
+
+          git archive "$GITHUB_SHA" -- .github/deploy-api.sh \
+            libreoffice-api/{Dockerfile,go.mod,go.sum,office.py,*.go,docker-compose.yml,nginx.conf,troubleshoot-connection.sh} \
+            libreoffice-api/python-service/{Dockerfile,requirements.txt,app.py} |
+            ssh -T "${host_options[@]}" -i "$keys/id" -p "$SSH_PORT" -l "$SSH_USER" \
+              -o BatchMode=yes -o IdentitiesOnly=yes -o ConnectTimeout=20 \
+              -o ServerAliveInterval=30 -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$keys/known_hosts" -- "$SSH_HOST" \
+              "set -eu; cd '$DEPLOY_PATH';" '
+                stage=$(mktemp -d)
+                cleanup() { rm -rf -- "$stage"; }
+                trap cleanup EXIT
+                tar -xf - -C "$stage"
+                bash "$stage/.github/deploy-api.sh"
+              '

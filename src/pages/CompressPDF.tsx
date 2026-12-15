@@ -1,13 +1,16 @@
-import { useState, useCallback, useEffect } from "react";
+import {startTool} from "@/lib/toolEvents";
+import {ToolGuide} from "@/components/ToolGuide";
+import { useTransfer } from "@/hooks/useTransfer";
+import { useState } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
 import { Download, Upload, File as FileIcon, X, CheckCircle2 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+import { usePdfPreview } from "@/hooks/usePdfPreview";
+import { serverLimit } from "@/lib/uploads";
+import { postFile } from "@/lib/libreofficeApi";
+import { downloadFile } from "@/lib/conversionUtils";
 
 type CompressionLevel = "extreme" | "recommended" | "less";
 
@@ -29,99 +32,62 @@ interface CompressionResult {
   savingsPercent: string;
 }
 
-const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
-
 const CompressPDF = () => {
   const [file, setFile] = useState<File | null>(null);
-  const [thumbnail, setThumbnail] = useState<string | null>(null);
   const [level, setLevel] = useState<CompressionLevel>("recommended");
+  const [goal,setGoal]=useState("");
+  const transfer = useTransfer(file);
   const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState<CompressionResult | null>(null);
   const { toast } = useToast();
 
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    if (acceptedFiles.length > 0) {
-      if (acceptedFiles[0].size > MAX_FILE_SIZE) {
-        toast({ title: "File too large", description: `Maximum file size is 25 MB. Your file is ${(acceptedFiles[0].size / 1024 / 1024).toFixed(1)} MB.`, variant: "destructive" });
-        return;
-      }
-      setFile(acceptedFiles[0]);
-    }
-  }, [toast]);
-
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop,
+    onDropAccepted: ([selected]) => {
+      setFile(selected);
+      setResult(null);
+    },
+    ...serverLimit.options,
+    disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
-    maxSize: MAX_FILE_SIZE,
     multiple: false,
     maxFiles: 1,
     noClick: true,
     noKeyboard: true,
   });
 
-  useEffect(() => {
-    if (!file) { setThumbnail(null); setResult(null); return; }
-    let cancelled = false;
-    (async () => {
-      try {
-        const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        const page = await pdf.getPage(1);
-        const viewport = page.getViewport({ scale: 0.5 });
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        const ctx = canvas.getContext("2d")!;
-        await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-        if (!cancelled) setThumbnail(canvas.toDataURL("image/png"));
-      } catch {
-        if (!cancelled) setThumbnail(null);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [file]);
+  const { thumbnails: [thumbnail], error: previewError } = usePdfPreview(file, 1, 0.5);
 
   const handleCompress = async () => {
     if (!file) return;
     setIsProcessing(true);
+    const finish=startTool(!!goal);
     try {
-      const apiUrl = import.meta.env.VITE_LIBREOFFICE_API_URL;
-      const apiKey = import.meta.env.VITE_LIBREOFFICE_API_KEY;
-      if (!apiUrl || !apiKey) throw new Error("LibreOffice API not configured");
-
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("level", level);
-
-      const response = await fetch(`${apiUrl}/compress-pdf`, {
-        method: "POST",
-        headers: { "x-api-key": apiKey },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ error: "Compression failed" }));
-        throw new Error(err.error || "Compression failed");
+      if(goal){
+        const {signal,update}=transfer.begin()
+        update("Fitting pages to the KB limit…")
+        const output=await (await import("@/lib/size")).targetPDF([file],Number(goal),true,signal)
+        downloadFile(output,"compressed.pdf")
+        setResult({originalSize:file.size,compressedSize:output.size,savingsPercent:((1-output.size/file.size)*100).toFixed(1)})
+        toast({title:output===file?"Already within the limit":"Target met",description:output.size+" bytes"})
+        finish("success");
+        return
       }
-
+      const response = await postFile("compress-pdf", file, { level }, transfer.begin());
       const originalSize = parseInt(response.headers.get("X-Original-Size") || "0", 10);
       const compressedSize = parseInt(response.headers.get("X-Compressed-Size") || "0", 10);
       const savings = response.headers.get("X-Savings-Percent") || "0";
 
       const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = response.headers.get("X-Original-Name") || "compressed.pdf";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      downloadFile(blob, response.headers.get("X-Original-Name") || "compressed.pdf");
 
       setResult({ originalSize, compressedSize, savingsPercent: savings });
       toast({ title: "Compression complete!", description: `${formatSize(originalSize)} → ${formatSize(compressedSize)} (${savings}% saved)` });
-    } catch (error: any) {
-      toast({ title: "Compression failed", description: error?.message || "Please try again.", variant: "destructive" });
+      finish("success");
+    } catch (error) {
+      const reason = transfer.failed(error);
+      finish(reason ? "failed" : "cancelled");
+      if (!reason) return;
+      toast({ title: "Compression failed", description: reason, variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
@@ -129,7 +95,7 @@ const CompressPDF = () => {
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
-      <ConversionLoadingOverlay open={isProcessing} statusText="Compressing PDF..." />
+      <ConversionLoadingOverlay open={isProcessing} statusText={transfer.message} onCancel={transfer.cancel} />
       <Header />
 
       {isDragActive && (
@@ -141,29 +107,29 @@ const CompressPDF = () => {
         </div>
       )}
 
-      <input {...getInputProps()} />
+      <input aria-label="Choose input file" {...getInputProps()} />
+      {previewError && <p className="text-center text-destructive p-3" role="alert">{previewError}</p>}
 
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!file ? (
-          <div className="w-full max-w-2xl text-center py-16 md:py-24">
+          <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
               Compress PDF
             </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
-              Reduce PDF file size while maintaining quality
-            </p>
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
+            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">Reduce PDF file size while maintaining quality</p>
+            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center min-w-[280px] sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
                   Select PDF files
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-muted-foreground text-xs mt-1">Max file size: {serverLimit.label} per file</p>
+                <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
               </div>
             </div>
           </div>
@@ -201,7 +167,7 @@ const CompressPDF = () => {
                     onClick={open}
                     className="text-primary text-sm font-medium hover:underline mt-4 block"
                   >
-                    + Add more files
+                    Replace file
                   </button>
                 </div>
               </div>
@@ -216,9 +182,9 @@ const CompressPDF = () => {
                       <button
                         key={l.key}
                         type="button"
-                        onClick={() => { setLevel(l.key); setResult(null); }}
+                        onClick={() => { setGoal(""); setLevel(l.key); setResult(null); }}
                         className={`w-full text-left px-4 py-3.5 rounded-xl border-2 transition-all ${
-                          level === l.key
+                          !goal && level === l.key
                             ? "border-primary bg-primary/5"
                             : "border-transparent bg-muted/40 hover:bg-muted/60"
                         }`}
@@ -226,7 +192,7 @@ const CompressPDF = () => {
                         <div className="flex items-center justify-between gap-3">
                           <div className="min-w-0">
                             <p className={`text-sm font-bold ${
-                              level === l.key ? "text-primary" : "text-foreground"
+                              !goal && level === l.key ? "text-primary" : "text-foreground"
                             }`}>
                               {l.title}
                             </p>
@@ -235,14 +201,14 @@ const CompressPDF = () => {
                           <div className="flex items-center gap-2 shrink-0">
                             {file && (
                               <span className={`text-xs font-semibold px-2 py-1 rounded-md ${
-                                level === l.key
+                                !goal && level === l.key
                                   ? "bg-primary/10 text-primary"
                                   : "bg-muted text-muted-foreground"
                               }`}>
                                 ~{formatSize(estimatedSize)}
                               </span>
                             )}
-                            {level === l.key && (
+                            {!goal && level === l.key && (
                               <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />
                             )}
                           </div>
@@ -252,6 +218,13 @@ const CompressPDF = () => {
                   })}
                 </div>
 
+                <div className="mt-5 space-y-2">
+                  <label className="font-semibold block">Or set a maximum size (KB)
+                  <input className="block mt-2 border rounded-lg p-2 w-full" type="number" min="1" placeholder="Optional" value={goal} onChange={e=>{setGoal(e.target.value);setResult(null)}}/>
+                  </label>
+                  <div className="flex gap-2">{[100,200,500].map(n=><button key={n} type="button" className="border rounded-lg p-2 text-primary" onClick={()=>{setGoal(String(n));setResult(null)}}>{n} KB</button>)}</div>
+                  <p className="text-sm">KB mode works locally. When reduction is needed it makes image-only pages. Text selection, forms, links and signatures will be lost. Very small targets may fail.</p>
+                </div>
                 {result && (
                   <div className="mt-5 p-4 rounded-xl bg-green-500/10 border border-green-500/30">
                     <div className="flex items-center gap-2 mb-2">
@@ -285,7 +258,7 @@ const CompressPDF = () => {
                 >
                   {isProcessing ? (
                     "Compressing..."
-                  ) : (
+                  ) : transfer.retry ? "Retry" : (
                     <>
                       <Download className="h-5 w-5" />
                       Compress PDF
@@ -298,13 +271,7 @@ const CompressPDF = () => {
         )}
       </main>
 
-      <footer className="border-t py-6">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-xs text-muted-foreground">
-            © PDF Ghar {new Date().getFullYear()} ® - Your PDF Editor
-          </p>
-        </div>
-      </footer>
+      <ToolGuide/>
     </div>
   );
 };

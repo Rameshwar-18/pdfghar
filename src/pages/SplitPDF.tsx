@@ -1,13 +1,16 @@
-import { useState, useCallback, useEffect } from "react";
+import {startTool} from "@/lib/toolEvents";
+import {ToolGuide} from "@/components/ToolGuide";
+import { useTransfer } from "@/hooks/useTransfer";
+import { useState, useEffect } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
 import { Upload, Scissors, Plus, Trash2, X, File as FileIcon, Loader2 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
-import * as pdfjsLib from "pdfjs-dist";
-import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+import { usePdfPreview } from "@/hooks/usePdfPreview";
+import { serverLimit } from "@/lib/uploads";
+import { postFile } from "@/lib/libreofficeApi";
+import { downloadFile } from "@/lib/conversionUtils";
 
 type SplitMode = "range" | "pages";
 type RangeMode = "custom" | "fixed";
@@ -19,74 +22,35 @@ interface PageRange {
 
 const SplitPDF = () => {
   const [file, setFile] = useState<File | null>(null);
-  const [pageCount, setPageCount] = useState(0);
-  const [thumbnails, setThumbnails] = useState<string[]>([]);
   const [splitMode, setSplitMode] = useState<SplitMode>("range");
   const [rangeMode, setRangeMode] = useState<RangeMode>("custom");
   const [ranges, setRanges] = useState<PageRange[]>([{ from: 1, to: 1 }]);
   const [fixedSize, setFixedSize] = useState(1);
   const [mergeRanges, setMergeRanges] = useState(false);
+  const transfer = useTransfer(file);
   const [isProcessing, setIsProcessing] = useState(false);
   const { toast } = useToast();
 
-  const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
-
-  const onDrop = useCallback((acceptedFiles: File[]) => {
-    if (acceptedFiles.length > 0) {
-      if (acceptedFiles[0].size > MAX_FILE_SIZE) {
-        toast({ title: "File too large", description: `Maximum file size is 25 MB. Your file is ${(acceptedFiles[0].size / 1024 / 1024).toFixed(1)} MB.`, variant: "destructive" });
-        return;
-      }
-      setFile(acceptedFiles[0]);
-    }
-  }, [toast]);
-
   const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
-    onDrop,
+    onDropAccepted: ([selected]) => {
+      setFile(selected);
+      setOffset(0);
+      setMergeRanges(false);
+    },
+    ...serverLimit.options,
+    disabled: isProcessing,
     accept: { "application/pdf": [".pdf"] },
     multiple: false,
     maxFiles: 1,
-    maxSize: MAX_FILE_SIZE,
     noClick: true,
     noKeyboard: true,
   });
 
+  const [offset, setOffset] = useState(0);
+  const { thumbnails, pageCount, error: previewError } = usePdfPreview(file, 20, 0.3, offset);
   useEffect(() => {
-    if (!file) {
-      setThumbnails([]);
-      setPageCount(0);
-      setRanges([{ from: 1, to: 1 }]);
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      try {
-        const arrayBuffer = await file.arrayBuffer();
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        const total = pdf.numPages;
-        if (cancelled) return;
-        setPageCount(total);
-        setRanges([{ from: 1, to: total }]);
-
-        const thumbs: string[] = [];
-        for (let i = 1; i <= total; i++) {
-          if (cancelled) return;
-          const page = await pdf.getPage(i);
-          const viewport = page.getViewport({ scale: 0.3 });
-          const canvas = document.createElement("canvas");
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          const ctx = canvas.getContext("2d")!;
-          await page.render({ canvasContext: ctx, viewport, canvas } as any).promise;
-          thumbs.push(canvas.toDataURL("image/png"));
-        }
-        if (!cancelled) setThumbnails(thumbs);
-      } catch {
-        if (!cancelled) { setThumbnails([]); setPageCount(0); }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [file]);
+    setRanges([{ from: 1, to: pageCount || 1 }]);
+  }, [file, pageCount]);
 
   const getFinalRanges = (): PageRange[] => {
     if (splitMode === "pages") {
@@ -116,15 +80,6 @@ const SplitPDF = () => {
     ));
   };
 
-  const getHighlightedPages = (): Set<number> => {
-    const pages = new Set<number>();
-    const finalRanges = getFinalRanges();
-    finalRanges.forEach(r => {
-      for (let i = r.from; i <= r.to; i++) pages.add(i);
-    });
-    return pages;
-  };
-
   const handleSplit = async () => {
     if (!file) return;
     const finalRanges = getFinalRanges();
@@ -133,52 +88,35 @@ const SplitPDF = () => {
       return;
     }
 
+    if (!pageCount || finalRanges.some(r => r.from < 1 || r.from > r.to || r.to > pageCount)) {
+      toast({ title: "Invalid page range", description: "Check the first and last page of each range.", variant: "destructive" });
+      return;
+    }
+    const merge = splitMode === "range" && rangeMode === "custom" && mergeRanges && finalRanges.length > 1;
     setIsProcessing(true);
+    const finish=startTool();
     try {
-      const apiUrl = import.meta.env.VITE_LIBREOFFICE_API_URL;
-      const apiKey = import.meta.env.VITE_LIBREOFFICE_API_KEY;
-      if (!apiUrl || !apiKey) throw new Error("LibreOffice API not configured");
-
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("ranges", JSON.stringify(finalRanges));
-      formData.append("mergeRanges", mergeRanges.toString());
-
-      const response = await fetch(`${apiUrl}/split-pdf`, {
-        method: "POST",
-        headers: { "x-api-key": apiKey },
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ error: "Split failed" }));
-        throw new Error(err.error || "Split failed");
-      }
-
+      const response = await postFile("split-pdf", file, {
+        ranges: JSON.stringify(finalRanges), mergeRanges: String(merge),
+      }, transfer.begin());
       const blob = await response.blob();
-      const downloadName = response.headers.get("X-Original-Name") || "split.pdf";
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = downloadName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      toast({ title: "Split complete!", description: `PDF split into ${finalRanges.length} part(s).` });
-    } catch (error: any) {
-      toast({ title: "Split failed", description: error?.message || "Please try again.", variant: "destructive" });
+      downloadFile(blob, response.headers.get("X-Original-Name") || (blob.type === "application/zip" ? "split.zip" : "split.pdf"));
+      toast({ title: "Split complete!", description: `Created ${merge ? 1 : finalRanges.length} PDF file(s).` });
+      finish("success");
+    } catch (error) {
+      const reason = transfer.failed(error);
+      finish(reason ? "failed" : "cancelled");
+      if (!reason) return;
+      toast({ title: "Split failed", description: reason, variant: "destructive" });
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const highlightedPages = getHighlightedPages();
 
   return (
     <div className="min-h-screen flex flex-col bg-background" {...getRootProps()}>
-      <ConversionLoadingOverlay open={isProcessing} statusText="Splitting PDF..." />
+      <ConversionLoadingOverlay open={isProcessing} statusText={transfer.message} onCancel={transfer.cancel} />
       <Header />
 
       {isDragActive && (
@@ -190,29 +128,28 @@ const SplitPDF = () => {
         </div>
       )}
 
-      <input {...getInputProps()} />
+      <input aria-label="Choose input file" {...getInputProps()} />
 
       <main className="flex-1 flex flex-col items-center justify-center px-4">
         {!file ? (
-          <div className="w-full max-w-2xl text-center py-16 md:py-24">
+          <div className="w-full max-w-2xl text-center py-8 md:py-24">
             <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
               Split PDF
             </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
-              Split a PDF document into multiple files
-            </p>
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
+            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">Split a PDF document into multiple files</p>
+            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
               <div className="flex flex-col items-center gap-4">
                 <Upload className="h-6 w-6 text-muted-foreground" />
                 <button
                   type="button"
                   onClick={open}
-                  className="inline-flex items-center justify-center min-w-[280px] sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
+                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
                 >
                   Select PDF files
                 </button>
                 <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground/60 text-xs mt-1">Max file size: 25 MB</p>
+                <p className="text-muted-foreground text-xs mt-1">Max file size: {serverLimit.label} per file</p>
+                <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
               </div>
             </div>
           </div>
@@ -231,11 +168,18 @@ const SplitPDF = () => {
               {/* Left: Page thumbnails */}
               <div className="flex-1 min-w-0">
                 <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-2xl p-6">
-                  {thumbnails.length > 0 ? (
+                  {pageCount > 20 && (
+                    <div className="flex items-center justify-between pb-4 text-sm">
+                      <button disabled={!offset} className="text-primary disabled:opacity-50" onClick={() => setOffset(offset - 20)}>Previous</button>
+                      <span>{offset + 1}–{Math.min(pageCount, offset + 20)} of {pageCount}</span>
+                      <button disabled={offset + 20 >= pageCount} className="text-primary disabled:opacity-50" onClick={() => setOffset(offset + 20)}>Next</button>
+                    </div>
+                  )}
+                  {previewError ? <p role="alert">{previewError}</p> : thumbnails.length > 0 ? (
                     <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-4">
                       {thumbnails.map((thumb, i) => {
-                        const pageNum = i + 1;
-                        const isHighlighted = highlightedPages.has(pageNum);
+                        const pageNum = offset + i + 1;
+                        const isHighlighted = splitMode === "pages" || rangeMode === "fixed" || ranges.some(r => pageNum >= r.from && pageNum <= r.to);
                         return (
                           <div key={i} className="flex flex-col items-center gap-1.5">
                             <div
@@ -421,12 +365,12 @@ const SplitPDF = () => {
                 {/* Split button */}
                 <button
                   onClick={handleSplit}
-                  disabled={isProcessing}
+                  disabled={isProcessing || !pageCount}
                   className="w-full flex items-center justify-center gap-2 py-4 rounded-xl bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 disabled:opacity-60 disabled:cursor-not-allowed active:scale-[0.98]"
                 >
                   {isProcessing ? (
                     "Splitting..."
-                  ) : (
+                  ) : transfer.retry ? "Retry" : (
                     <>
                       <Scissors className="h-5 w-5" />
                       Split PDF
@@ -439,13 +383,7 @@ const SplitPDF = () => {
         )}
       </main>
 
-      <footer className="border-t py-6">
-        <div className="container mx-auto px-4 text-center">
-          <p className="text-xs text-muted-foreground">
-            © PDF Ghar {new Date().getFullYear()} ® - Your PDF Editor
-          </p>
-        </div>
-      </footer>
+      <ToolGuide/>
     </div>
   );
 };

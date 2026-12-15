@@ -30,7 +30,7 @@
 PDF Ghar is a free online PDF toolkit that provides 16 tools for working with PDF files. Tools are split into two categories:
 
 - **Client-side tools** — run entirely in the user's browser using JavaScript PDF libraries. No files leave the device.
-- **Server-side tools** — upload files to a self-hosted API for processing with LibreOffice and Python, then return the result.
+- **Server-side tools** send documents to the API for temporary processing and direct download.
 
 The application is a single-page app (SPA) built with React and deployed on AWS Amplify. The conversion API runs on AWS Lightsail via Docker.
 
@@ -64,7 +64,7 @@ The application is a single-page app (SPA) built with React and deployed on AWS 
 │              https://api.pdfghar.in                        │
 │                                                           │
 │  ┌─────────┐  ┌──────────────────┐  ┌─────────────────┐  │
-│  │  Nginx   │  │  Node.js API     │  │  Python API     │  │
+│  │  Nginx   │  │  Go API     │  │  Python API     │  │
 │  │  (SSL,   │──│  (LibreOffice,   │──│  (pdf2docx,     │  │
 │  │  proxy)  │  │   Ghostscript,   │  │   pdfplumber,   │  │
 │  │  :443    │  │   job queue)     │  │   pdf2image,    │  │
@@ -117,11 +117,11 @@ The application is a single-page app (SPA) built with React and deployed on AWS 
 
 | Technology  | Version  | Purpose                              |
 | ----------- | -------- | ------------------------------------ |
-| Node.js     | 20.x     | API server runtime                   |
-| Express     | —        | HTTP framework                       |
+| Go          | 1.26     | API server runtime                   |
+| net/http    | —        | HTTP framework                       |
 | LibreOffice | Headless | Document conversion (Office↔PDF)     |
 | Ghostscript | —        | PDF compression                      |
-| BullMQ      | —        | Redis-backed job queue               |
+| Go Redis      | —        | Redis-backed job queue               |
 | Python      | 3.11     | PDF→Office conversion service        |
 | Flask       | 3.0      | Python HTTP framework                |
 | pdf2docx    | 0.5.8    | PDF to Word conversion               |
@@ -151,7 +151,7 @@ The application is a single-page app (SPA) built with React and deployed on AWS 
 ```
 pdf-ghar/
 ├── public/                          # Static assets
-│   ├── Logo.png                     # App logo (favicon, OG image)
+│   ├── Logo.jpg                     # App logo (favicon, OG image)
 │   ├── brand-logo.png               # Header logo
 │   ├── robots.txt                   # SEO crawl directives
 │   └── sitemap.xml                  # XML sitemap for search engines
@@ -217,7 +217,7 @@ pdf-ghar/
 │       └── fileExpirationService.ts # File auto-deletion after 1 minute
 │
 ├── libreoffice-api/                 # Backend API (Docker)
-│   ├── server.js                    # Express API server
+│   ├── main.go                    # Go API server
 │   ├── Dockerfile                   # Node + LibreOffice + Ghostscript image
 │   ├── package.json                 # Node dependencies
 │   ├── nginx.conf                   # Nginx reverse proxy (SSL termination)
@@ -302,7 +302,7 @@ All routes are lazy-loaded using `React.lazy()` with a `Suspense` fallback spinn
 | `/html-to-pdf`   | `HTMLToPDF`    | HTML to PDF (via API)                       |
 | `/pdf-to-pdfa`   | `PDFToPDFA`    | PDF to PDF/A (via API)                      |
 | `/about`         | `About`        | About page                                  |
-| `/admin`         | `Admin`        | Admin dashboard (password-protected)        |
+| `/admin`         | `Admin`        | Admin dashboard (Supabase Auth)        |
 | `*`              | `NotFound`     | 404 catch-all                               |
 
 
@@ -311,7 +311,7 @@ All routes are lazy-loaded using `React.lazy()` with a `Suspense` fallback spinn
 `**ConversionTool.tsx`** — Reused by all API-based conversion pages. Handles:
 
 - File drag-and-drop upload
-- Supabase job creation and tracking
+- Direct file submission to the conversion API or local processing
 - Calling LibreOffice API or client-side PDF operations
 - Progress overlay
 - File download
@@ -372,19 +372,19 @@ The backend runs as 4 Docker containers orchestrated by `docker-compose.yml`:
 | **nginx**           | `nginx:alpine`                                | 80, 443         | —                   | SSL termination, reverse proxy |
 | **libreoffice-api** | Custom (Ubuntu 24.04 + LibreOffice + Node 20) | 3000 (internal) | 1.5 CPU, 1536MB RAM | Main API server                |
 | **python-api**      | Custom (Python 3.11 + Poppler + Tesseract)    | 3001 (internal) | 1.0 CPU, 1024MB RAM | PDF→Office conversion          |
-| **redis**           | `redis:7-alpine`                              | 6379 (internal) | —                   | Job queue (BullMQ)             |
+| **redis**           | `redis:7-alpine`                              | 6379 (internal) | —                   | Job queue (Go Redis)             |
 
 
-### Node.js API (`server.js`)
+### Go API (`main.go`)
 
-**Authentication:** All routes except `GET /health` require the `x-api-key` header matching the server's `API_KEY`.
+The browser sends JSON such as `{"route":"compress-pdf"}` to `POST /conversion-ticket` and uses the returned ticket for one upload within 120 seconds. Anonymous access is rate limited. Trusted non-browser integrations may instead send a new server-only key in `x-api-key`. Private health metrics require a Supabase admin bearer token.
 
 **Rate Limiting:**
 
 - Global: 500 requests per 15 minutes
 - Heavy routes (`/convert`, `/compress-pdf`, `/split-pdf`): 80 requests per 15 minutes
 
-**File Upload:** Multer disk storage, max 25MB per file.
+**File Upload:** Streaming multipart disk storage, max 25MB per file.
 
 ### Python API (`app.py`)
 
@@ -470,37 +470,21 @@ User-submitted bug reports from the "Report Issue" button.
 
 | Bucket         | Visibility | Purpose                                   |
 | -------------- | ---------- | ----------------------------------------- |
-| `pdf-files`    | Private    | Uploaded and processed PDF/document files |
+| `pdf-files`    | Private    | Legacy stored files |
 | `issue-images` | Private    | Screenshots attached to bug reports       |
 
 
-Row-Level Security (RLS) is enabled on all tables with open policies for the `anon` role (insert, select, update, delete).
+[The Supabase setup script](supabase/setup.sql) uses an administrator role in Supabase Auth app metadata. Visitors can submit issues and screenshots. See [admin setup](README.md#admin-access-and-existing-installations) before upgrading.
 
 ---
 
 ## 9. File Lifecycle & Cleanup
 
-Files go through a defined lifecycle to manage storage on Supabase's free plan (1GB limit):
+Client-side tools work locally. Unlock PDF verifies the file password locally and saves an image-only copy. Text selection, links, interactive forms and signatures do not carry over.
 
-```
-Upload → Process → Download Available → Auto-Delete (1 minute)
-```
+API tools send the input once to the conversion server. It streams the output to the browser and cleans up the temporary job directories after completion or failure. Node and Python scan every second for abandoned artifacts at least 60 seconds old. The timer excludes active requests, including queued conversions and slow downloads. The proxy streams uploads and downloads without disk buffering. Conversion files and original names never go to Supabase or Redis. Redis carries temporary job paths and parameters.
 
-### Automatic Cleanup Services
-
-Two services run in the browser when any user has the app open:
-
-`**fileExpirationService**` (runs every 60 seconds):
-
-- Deletes files from Supabase Storage and DB where `created_at` is older than 1 minute
-- Ensures no files persist longer than necessary
-
-`**cleanupService**` (runs every 30 minutes):
-
-- Monitors storage usage against the 1GB limit
-- If usage > 60%: deletes files older than 1 day
-- If usage > 80%: aggressive cleanup (files older than 1 hour)
-- If usage > 90%: emergency cleanup triggered
+The dashboard can run optional cleanup timers for legacy Supabase files while an administrator is signed in. They stop when the dashboard closes. Cleanup processes up to 100 entries per batch and removes metadata only after the storage request succeeds.
 
 ### Manual Cleanup (Admin Dashboard)
 
@@ -514,7 +498,7 @@ The admin can trigger cleanup manually with three strategies:
 | Aggressive   | 1 hour                   |
 
 
-Emergency cleanup deletes everything older than 30 minutes.
+Emergency cleanup selects files older than 30 minutes.
 
 ---
 
@@ -525,28 +509,26 @@ Emergency cleanup deletes everything older than 30 minutes.
 
 | Variable                   | Required      | Description                                              |
 | -------------------------- | ------------- | -------------------------------------------------------- |
-| `VITE_SUPABASE_URL`        | Yes           | Supabase project URL                                     |
-| `VITE_SUPABASE_ANON_KEY`   | Yes           | Supabase anonymous API key                               |
+| `VITE_SUPABASE_URL`        | For admin and reports | Supabase project URL                                     |
+| `VITE_SUPABASE_ANON_KEY`   | For admin and reports | Supabase anonymous API key                               |
 | `VITE_LIBREOFFICE_API_URL` | For API tools | LibreOffice API base URL (e.g. `https://api.pdfghar.in`) |
-| `VITE_LIBREOFFICE_API_KEY` | For API tools | API authentication key                                   |
-| `VITE_ADMIN_PASSWORD`      | For admin     | Password to access `/admin` dashboard                    |
 
 
-> Client-side tools (Merge, Rotate, Watermark, Unlock) work without any environment variables. Supabase is required for the app to start. API tools require the LibreOffice API variables.
+> Browser tools require no credentials. API tools require the LibreOffice API variables. Supabase is optional for conversion.
 
 ### Backend (`libreoffice-api/.env`)
 
 
 | Variable                | Default                      | Description                                      |
 | ----------------------- | ---------------------------- | ------------------------------------------------ |
-| `API_KEY`               | —                            | Must match frontend's `VITE_LIBREOFFICE_API_KEY` |
+| `SERVER_API_KEY` | Disabled | Optional fresh key for server integrations only |
 | `ALLOWED_ORIGINS`       | `https://pdfghar.in,...`     | CORS allowed origins (comma-separated)           |
 | `PYTHON_API_URL`        | `http://python-api:3001`     | Python service URL (Docker internal)             |
-| `REDIS_PASSWORD`        | `change-this-redis-password` | Redis authentication password                    |
+| `REDIS_PASSWORD`        | Required | Redis authentication password                    |
 | `PORT`                  | `3000`                       | API server port                                  |
 | `GLOBAL_RATE_LIMIT_MAX` | `500`                        | Max requests per 15 min window                   |
 | `HEAVY_RATE_LIMIT_MAX`  | `80`                         | Max heavy conversion requests per 15 min         |
-| `QUEUE_CONCURRENCY`     | `2`                          | BullMQ worker concurrency                        |
+| `QUEUE_CONCURRENCY`     | `1`                          | Go Redis worker concurrency                        |
 
 
 ---
@@ -628,18 +610,32 @@ This starts all 4 services. The API is available at `http://localhost:80`.
   ```bash
    git clone <repo> ~/libreoffice-api
    cd ~/libreoffice-api
-   # Create .env with API_KEY and ALLOWED_ORIGINS
+   # Create .env with REDIS_PASSWORD and ALLOWED_ORIGINS
    docker compose up -d
   ```
-5. **SSL with Let's Encrypt:**
+5. **Renew the existing API certificate** while the Nginx container is running. Keep ports 80 and 443 reachable. Run these commands on the API host. They assume the existing Certbot certificate is named `api.pdfghar.in`.
   ```bash
-   sudo apt install -y certbot
-   docker compose down
-   sudo certbot certonly --standalone -d api.pdfghar.in
-   # Update nginx.conf with SSL configuration
-   docker compose up -d
+   sudo certbot certificates
+   sudo certbot certonly --webroot -w /var/www/html --cert-name api.pdfghar.in -d api.pdfghar.in &&
+     sudo docker exec nginx-proxy nginx -t &&
+     sudo docker exec nginx-proxy nginx -s reload
+   curl -fsS https://api.pdfghar.in/health
+   curl -fsS -o /dev/null -w 'Ticket HTTP %{http_code}\n' \
+     -H 'Origin: https://pdfghar.in' -H 'Content-Type: application/json' \
+     -d '{"route":"convert/pdf-to-docx"}' https://api.pdfghar.in/conversion-ticket
   ```
-6. **Auto-renewal** — Add cron job to renew certificate every 2 months.
+   The ticket check should return HTTP 200. A 401 or 404 can indicate an outdated backend. Check the deployed API version before retrying an upload.
+6. **Automatic renewal** on hosts using the Ubuntu apt package for Certbot. Install a deploy hook to reload Nginx when the certificate changes, then test renewal.
+  ```bash
+   sudo install -d /etc/letsencrypt/renewal-hooks/deploy
+   printf '%s\n' '#!/bin/sh' 'set -e' \
+     '[ "$RENEWED_LINEAGE" = /etc/letsencrypt/live/api.pdfghar.in ] || exit 0' \
+     'docker exec nginx-proxy nginx -t' 'docker exec nginx-proxy nginx -s reload' |
+     sudo tee /etc/letsencrypt/renewal-hooks/deploy/pdfghar-nginx >/dev/null
+   sudo chmod 755 /etc/letsencrypt/renewal-hooks/deploy/pdfghar-nginx
+   sudo systemctl enable --now certbot.timer
+   sudo certbot renew --cert-name api.pdfghar.in --dry-run
+  ```
 
 ### DNS — AWS Route 53
 
@@ -678,7 +674,7 @@ No authentication required. Returns server status.
 
 ```
 POST /compress-pdf
-Headers: x-api-key: <API_KEY>
+Headers: X-Conversion-Ticket: <single-use ticket>
 Body: multipart/form-data
   - file: PDF file (max 25MB)
   - level: "extreme" | "recommended" | "less"
@@ -695,7 +691,7 @@ Body: multipart/form-data
 
 ```
 POST /split-pdf
-Headers: x-api-key: <API_KEY>
+Headers: X-Conversion-Ticket: <single-use ticket>
 Body: multipart/form-data
   - file: PDF file (max 25MB)
   - ranges: JSON string, e.g. [{"from":1,"to":3},{"from":5,"to":5}]
@@ -711,7 +707,7 @@ Body: multipart/form-data
 
 ```
 POST /convert/:type
-Headers: x-api-key: <API_KEY>
+Headers: X-Conversion-Ticket: <single-use ticket>
 Body: multipart/form-data
   - file: Document file (max 25MB)
 ```
@@ -762,22 +758,22 @@ All errors return JSON:
 ### Data Privacy
 
 - **Client-side tools** process files entirely in the browser. Files never leave the user's device.
-- **Server-side tools** upload files to Supabase Storage temporarily. Files are auto-deleted after 1 minute.
+- **Server-side tools** delete temporary files after streaming the result. Abandoned files are eligible for cleanup after 60 seconds.
 - No user accounts or login required for tool usage.
 - No analytics on file contents.
 
 ### API Security
 
-- All API endpoints require `x-api-key` authentication.
+- The public health check requires no credentials. Never put a reusable API key in a browser build.
 - CORS restricts requests to allowed origins only.
 - Rate limiting prevents abuse (500 req/15min global, 80 req/15min for heavy operations).
-- File size limited to 25MB.
+- Server tools accept up to 25 MB per file. Merge, Rotate, Watermark, Unlock, PDF to JPG and JPG to PDF run in the browser and accept up to 50 MB per file.
 - HTTPS enforced on both frontend and API via Let's Encrypt.
 
 ### Infrastructure Security
 
 - Supabase Row-Level Security (RLS) enabled on all tables.
-- API keys are environment variables, never committed to git.
+- Frontend variables are public. The server verifies the Supabase administrator session for private metrics. Keep the service role key on the server.
 - Redis requires password authentication.
 - Docker containers run as non-root users.
 - Nginx handles SSL termination with automatic HTTP→HTTPS redirect.

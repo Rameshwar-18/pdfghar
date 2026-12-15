@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { getApiBaseUrl } from '@/lib/libreofficeApi';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { 
   Database, 
   HardDrive, 
@@ -23,7 +24,6 @@ import {
   AlertTriangle,
   Monitor,
   Bell,
-  ChevronDown,
   X,
   Plus,
   Timer
@@ -32,7 +32,7 @@ import { databaseService, ConversionJob, FileMetadata } from '@/lib/databaseServ
 import { cleanupService } from '@/lib/cleanupService';
 import { fileExpirationService } from '@/lib/fileExpirationService';
 import { FileExpirationTest } from './FileExpirationTest';
-import { supabase } from '@/lib/supabase';
+import { requireSupabase } from '@/lib/supabase';
 
 type AdminTab = 'overview' | 'issues' | 'lightsail' | 'jobs' | 'files' | 'settings';
 
@@ -47,8 +47,47 @@ interface ReportedIssue {
   status: 'open' | 'resolved';
 }
 
+interface DashboardNotification {
+  id: string;
+  type: 'success' | 'error' | 'info' | 'warning';
+  title: string;
+  message: string;
+  read: boolean;
+  timestamp: Date;
+}
+
+// Conversion files are streamed directly to the user. Only legacy Storage
+// objects can be downloaded later or removed from the pdf-files bucket.
+function storedPaths(job: ConversionJob) {
+  if (!Array.isArray(job.output_files)) return [];
+  return job.output_files.map(file => file?.path).filter((path): path is string =>
+    typeof path === 'string' && /^(uploads|outputs)\//.test(path) && !path.includes('..'));
+}
+
+function canDownload(job: ConversionJob) {
+  return job.status === 'completed' && storedPaths(job).length > 0;
+}
+
+async function deleteJobFiles(job: ConversionJob) {
+  const paths = storedPaths(job);
+  if (!paths.length) return;
+  const { error } = await requireSupabase().storage.from('pdf-files').remove(paths);
+  if (error) throw error;
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : "Request failed";
+}
+
 export const AdminDashboard = () => {
+  const supabase = requireSupabase();
   const [jobs, setJobs] = useState<ConversionJob[]>([]);
+  const [history, setHistory] = useState<ConversionJob[]>([]);
+  const [page, setPage] = useState(0);
+  const [matches, setMatches] = useState(0);
+  const [allDates, setAllDates] = useState(false);
+  const [pageState, setPageState] = useState<'loading' | 'ready' | 'error'>('loading');
+  const pages = Math.max(1, Math.ceil(matches / 20));
   const [recentFiles, setRecentFiles] = useState<FileMetadata[]>([]);
   const [jobStats, setJobStats] = useState({
     total: 0,
@@ -71,9 +110,9 @@ export const AdminDashboard = () => {
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [systemHealth, setSystemHealth] = useState({
-    status: 'healthy',
-    uptime: '99.9%',
-    responseTime: '120ms',
+    status: 'unknown',
+    uptime: '—',
+    responseTime: '—',
     lastError: null as string | null
   });
   const [storageUsage, setStorageUsage] = useState({
@@ -92,9 +131,9 @@ export const AdminDashboard = () => {
   });
   
   // Modern admin features
-  const [notifications, setNotifications] = useState<any[]>([]);
+  const [notifications, setNotifications] = useState<DashboardNotification[]>([]);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const unreadCount = notifications.filter(item => !item.read).length;
   const [realTimeData, setRealTimeData] = useState({
     conversionsPerMinute: 0,
     averageProcessingTime: 0,
@@ -105,8 +144,8 @@ export const AdminDashboard = () => {
   const [showJobModal, setShowJobModal] = useState(false);
   const [selectedFile, setSelectedFile] = useState<FileMetadata | null>(null);
   const [showFileModal, setShowFileModal] = useState(false);
-  const [selectedFiles, setSelectedFiles] = useState<string[]>([]);
-  const [selectedJobs, setSelectedJobs] = useState<string[]>([]);
+  const [fileSelection, setSelectedFiles] = useState<string[]>([]);
+  const [jobSelection, setSelectedJobs] = useState<string[]>([]);
   const [reportedIssues, setReportedIssues] = useState<ReportedIssue[]>([]);
   const [databaseHealth, setDatabaseHealth] = useState({
     connected: true,
@@ -115,13 +154,14 @@ export const AdminDashboard = () => {
   });
 
   // API base URL & key (for Lightsail health checks)
-  const apiBaseUrl = (import.meta.env.VITE_LIBREOFFICE_API_URL || '').replace(/\/+$/, '');
-  const apiKey = import.meta.env.VITE_LIBREOFFICE_API_KEY || '';
 
   const [apiHealth, setApiHealth] = useState<{
     loading: boolean;
     lastChecked: string | null;
+    host?: { cpuPercent?: number; ramTotal?: number; ramUsed?: number; diskTotal?: number; diskUsed?: number };
+    droppedStats?: number;
     error: string | null;
+    metrics?: { cpuPercent: number; containerMB: number; completed: number; failed: number; averageMs: number; rejected: number; inFlight: number; capacity: number };
     nodeApi: {
       status: string;
       uptimeSeconds?: number;
@@ -170,7 +210,7 @@ export const AdminDashboard = () => {
     setShowNotifications(savedShowNotifications);
   }, []);
 
-  const loadReportedIssues = async () => {
+  const loadReportedIssues = useCallback(async () => {
     const { data, error } = await supabase
       .from('reported_issues')
       .select('*')
@@ -182,7 +222,7 @@ export const AdminDashboard = () => {
     }
 
     const issuesWithUrls: ReportedIssue[] = await Promise.all(
-      (data || []).map(async (issue: any) => {
+      (data || []).map(async (issue: ReportedIssue) => {
         if (!issue.image_path) return issue;
         const { data: signedData } = await supabase.storage
           .from('issue-images')
@@ -192,7 +232,7 @@ export const AdminDashboard = () => {
     );
 
     setReportedIssues(issuesWithUrls);
-  };
+  }, [supabase]);
 
   useEffect(() => {
     loadReportedIssues();
@@ -216,78 +256,112 @@ export const AdminDashboard = () => {
       window.removeEventListener('reported-issues-updated', refreshIssues);
       supabase.removeChannel(issuesChannel);
     };
-  }, []);
+  }, [loadReportedIssues, supabase]);
 
   // Load API health on mount
+  const fetchApiHealth = useCallback(async () => {
+    setApiHealth((prev) => ({ ...prev, loading: true, error: null }));
+
+    try {
+      const apiBaseUrl = getApiBaseUrl();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) throw new Error('Sign in again to check server health.');
+      const response = await fetch(`${apiBaseUrl}/admin/health`, {
+        cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000),
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(data?.error || data?.message || `Request failed with status ${response.status}`);
+      }
+
+      setApiHealth({
+        loading: false,
+        lastChecked: new Date().toISOString(),
+        error: null,
+        metrics: data.metrics,
+        host: data.host,
+        droppedStats: data.droppedStats,
+        nodeApi: data.nodeApi || null,
+        pythonApi: data.pythonApi || null,
+        storage: data.storage
+          ? {
+              totalBytes: data.storage.totalBytes || 0,
+              uploadBytes: data.storage.uploadDir?.bytes || 0,
+              outputBytes: data.storage.outputDir?.bytes || 0,
+              uploadFiles: data.storage.uploadDir?.files || 0,
+              outputFiles: data.storage.outputDir?.files || 0,
+            }
+          : undefined,
+      });
+
+      // Also reflect in generic systemHealth block
+      setSystemHealth((prev) => ({
+        ...prev,
+        // Normalize status so "ok" from API counts as "healthy" for the banner
+        status: data.status === 'ok' || !data.status ? 'healthy' : data.status,
+        uptime: formatUptime(data.nodeApi?.uptimeSeconds ?? 0),
+        responseTime: `${data.overallResponseTimeMs ?? 0}ms`,
+        lastError: null,
+      }));
+    } catch (error) {
+      console.error('Failed to load API health:', error);
+      setApiHealth((prev) => ({
+        ...prev,
+        host: undefined, metrics: undefined, storage: undefined, nodeApi: null, pythonApi: null,
+        loading: false,
+        error: error instanceof Error ? error.message : 'Failed to load API health',
+        lastChecked: new Date().toISOString(),
+      }));
+
+      setSystemHealth((prev) => ({
+        ...prev,
+        status: 'degraded',
+        lastError: error instanceof Error ? error.message : 'Failed to load API health',
+      }));
+    }
+  }, [supabase]);
+
   useEffect(() => {
-    const fetchApiHealth = async () => {
-      if (!apiBaseUrl) {
-        setApiHealth((prev) => ({
-          ...prev,
-          error: 'API URL is not configured (VITE_LIBREOFFICE_API_URL)',
-          lastChecked: new Date().toISOString(),
-        }));
-        return;
-      }
+    void fetchApiHealth();
+    const timer = setInterval(() => {
+      if (!document.hidden && (autoRefresh || selectedTab === 'lightsail')) void fetchApiHealth();
+    }, 30000);
+    return () => clearInterval(timer);
+  }, [fetchApiHealth, autoRefresh, selectedTab]);
 
-      setApiHealth((prev) => ({ ...prev, loading: true, error: null }));
+  useEffect(() => {
+    setPage(0);
+    setSelectedJobs([]);
+  }, [selectedTimeRange, searchTerm, statusFilter, allDates]);
 
+  useEffect(() => {
+    if (selectedTab !== 'jobs') return;
+    let active = true;
+    setPageState('loading');
+    const timer = setTimeout(async () => {
+      const hours = { '1h': 1, '24h': 24, '7d': 168, '30d': 720 }[selectedTimeRange];
+      const since = allDates ? null : new Date(Date.now() - hours * 3600000).toISOString();
       try {
-        const response = await fetch(`${apiBaseUrl}/admin/health`, {
-          headers: apiKey ? { 'x-api-key': apiKey } : undefined,
-        });
-
-        const data = await response.json().catch(() => ({}));
-
-        if (!response.ok) {
-          throw new Error(data?.message || `Request failed with status ${response.status}`);
+        const result = await databaseService.jobPage(page, since, searchTerm.trim(), statusFilter);
+        if (!active) return;
+        setHistory(result.rows);
+        setMatches(result.count);
+        setPageState('ready');
+        if (page && !result.rows.length) setPage(0);
+      } catch {
+        if (active) {
+          setHistory([]);
+          setMatches(0);
+          setPageState('error');
+          if (page) setPage(0);
         }
-
-        setApiHealth({
-          loading: false,
-          lastChecked: new Date().toISOString(),
-          error: null,
-          nodeApi: data.nodeApi || null,
-          pythonApi: data.pythonApi || null,
-          storage: data.storage
-            ? {
-                totalBytes: data.storage.totalBytes || 0,
-                uploadBytes: data.storage.uploadDir?.bytes || 0,
-                outputBytes: data.storage.outputDir?.bytes || 0,
-                uploadFiles: data.storage.uploadDir?.files || 0,
-                outputFiles: data.storage.outputDir?.files || 0,
-              }
-            : undefined,
-        });
-
-        // Also reflect in generic systemHealth block
-        setSystemHealth((prev) => ({
-          ...prev,
-          // Normalize status so "ok" from API counts as "healthy" for the banner
-          status: data.status === 'ok' || !data.status ? 'healthy' : data.status,
-          uptime: formatUptime(data.nodeApi?.uptimeSeconds ?? 0),
-          responseTime: `${data.overallResponseTimeMs ?? 0}ms`,
-          lastError: null,
-        }));
-      } catch (error: any) {
-        console.error('Failed to load API health:', error);
-        setApiHealth((prev) => ({
-          ...prev,
-          loading: false,
-          error: error?.message || 'Failed to load API health',
-          lastChecked: new Date().toISOString(),
-        }));
-
-        setSystemHealth((prev) => ({
-          ...prev,
-          status: 'degraded',
-          lastError: error?.message || 'Failed to load API health',
-        }));
       }
-    };
-
-    fetchApiHealth();
-  }, [apiBaseUrl, apiKey]);
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [selectedTab, page, selectedTimeRange, searchTerm, statusFilter, allDates, jobs]);
 
   // Save settings to localStorage whenever they change
   useEffect(() => {
@@ -318,83 +392,6 @@ export const AdminDashboard = () => {
     localStorage.setItem('adminShowNotifications', showNotifications.toString());
   }, [showNotifications]);
 
-  useEffect(() => {
-    loadDashboardData();
-  }, []);
-
-  // Supabase real-time subscriptions
-  useEffect(() => {
-    // Subscribe to job changes
-    const jobSubscription = supabase
-      .channel('jobs-changes')
-      .on('postgres_changes', 
-        { 
-          event: '*', 
-          schema: 'public', 
-          table: 'file_processing_jobs' 
-        }, 
-        (payload) => {
-          
-          // Add notification based on job status
-          if (payload.eventType === 'UPDATE') {
-            const newRecord = payload.new as any;
-            const oldRecord = payload.old as any;
-            
-            if (newRecord.status !== oldRecord.status) {
-              if (newRecord.status === 'completed') {
-                addNotification('success', 'Job Completed', `Job "${newRecord.job_type}" has been completed successfully.`);
-              } else if (newRecord.status === 'failed') {
-                addNotification('error', 'Job Failed', `Job "${newRecord.job_type}" has failed. Check the details for more information.`);
-              }
-            }
-          } else if (payload.eventType === 'INSERT') {
-            const newRecord = payload.new as any;
-            addNotification('info', 'New Job Created', `New job "${newRecord.job_type}" has been created and is pending.`);
-          }
-          
-          // Refresh data when jobs change
-          loadDashboardData();
-        }
-      )
-      .subscribe();
-
-    // Subscribe to file changes
-    const fileSubscription = supabase
-      .channel('files-changes')
-      .on('postgres_changes', 
-        { 
-          event: '*', 
-          schema: 'public', 
-          table: 'file_uploads' 
-        }, 
-        (payload) => {
-          
-          // Add notification for new files
-          if (payload.eventType === 'INSERT') {
-            const newRecord = payload.new as any;
-            addNotification('info', 'New File Uploaded', `New file "${newRecord.file_name}" has been uploaded.`);
-          }
-          
-          // Refresh data when files change
-          loadDashboardData();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      jobSubscription.unsubscribe();
-      fileSubscription.unsubscribe();
-    };
-  }, []);
-
-  // Auto-refresh functionality
-  useEffect(() => {
-    if (autoRefresh) {
-      const interval = setInterval(loadDashboardData, 30000); // Refresh every 30 seconds
-      return () => clearInterval(interval);
-    }
-  }, [autoRefresh]);
-
   // Click outside to close notifications
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -410,33 +407,53 @@ export const AdminDashboard = () => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [showNotifications]);
 
+  const [byTool,setByTool]=useState<Array<[string,{completed:number;failed:number}]>>([]);
   // Real-time data calculation from database
   useEffect(() => {
-    const calculateRealTimeMetrics = () => {
-      if (jobs.length === 0) return;
+    let active = true;
+    const calculateRealTimeMetrics = async () => {
 
       const now = Date.now();
       const rangeMinutesMap = { '1h': 60, '24h': 1440, '7d': 10080, '30d': 43200 } as const;
       const rangeMinutes = rangeMinutesMap[selectedTimeRange];
       const rangeStart = new Date(now - rangeMinutes * 60 * 1000);
-      const rangeJobs = jobs.filter(job => new Date(job.created_at) >= rangeStart);
+      // Count the full time window independently of the current history page.
+      let totalJobs = 0, failedJobs = 0, timed = 0, elapsed = 0;
+      const totals=new Map<string,{completed:number;failed:number}>();
+      while (active) {
+        const { data, error } = await supabase.from('file_processing_jobs')
+          .select('job_type,status,processing_time_ms')
+          .gte('created_at', rangeStart.toISOString()).lte('created_at', new Date(now).toISOString())
+          .order('created_at').order('id').range(totalJobs, totalJobs + 499);
+        if (error || !active) return;
+        for (const row of data) {
+          totalJobs++;
+          if(row.status==="completed" || row.status==="failed"){
+            const result=totals.get(row.job_type)??{completed:0,failed:0};
+            if(row.status==="completed")result.completed++;else result.failed++;
+            totals.set(row.job_type,result);
+          }
+          if (row.status === 'failed') failedJobs++;
+          if (row.status === 'completed' && row.processing_time_ms != null) {
+            timed++;
+            elapsed += row.processing_time_ms;
+          }
+        }
+        if (data.length < 500) break;
+      }
 
       // Calculate conversions per minute in selected range
-      const conversionsPerMinute = rangeJobs.length / rangeMinutes;
+      const conversionsPerMinute = totalJobs / rangeMinutes;
 
       // Calculate average processing time for completed jobs
-      const completedJobs = rangeJobs.filter(job => job.status === 'completed' && job.processing_time_ms);
-      const averageProcessingTime = completedJobs.length > 0 
-        ? completedJobs.reduce((sum, job) => sum + (job.processing_time_ms || 0), 0) / completedJobs.length
-        : 0;
+      const averageProcessingTime = timed ? elapsed / timed : 0;
 
       // Calculate error rate
-      const totalJobs = rangeJobs.length;
-      const failedJobs = rangeJobs.filter(job => job.status === 'failed').length;
       const errorRate = totalJobs > 0 ? (failedJobs / totalJobs) * 100 : 0;
 
+      setByTool(Array.from(totals.entries()).sort(([,a],[,b])=>b.completed+b.failed-a.completed-a.failed));
       setRealTimeData({
-        conversionsPerMinute: Math.round(conversionsPerMinute * 10) / 10,
+        conversionsPerMinute: Number(conversionsPerMinute.toPrecision(3)),
         averageProcessingTime: Math.round(averageProcessingTime),
         errorRate: Math.round(errorRate * 10) / 10
       });
@@ -444,66 +461,11 @@ export const AdminDashboard = () => {
 
     calculateRealTimeMetrics();
     
-    const interval = setInterval(calculateRealTimeMetrics, 10000); // Update every 10 seconds
-    return () => clearInterval(interval);
-  }, [jobs, selectedTimeRange]);
+    const interval = setInterval(calculateRealTimeMetrics, 60000);
+    return () => { active = false; clearInterval(interval); };
+  }, [jobs, selectedTimeRange, supabase]);
 
-  // Real-time notifications based on database changes
-  useEffect(() => {
-    const checkForNewNotifications = () => {
-      // Check for new completed jobs
-      const recentCompletedJobs = jobs.filter(job => {
-        const jobTime = new Date(job.updated_at);
-        const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-        return job.status === 'completed' && jobTime > fiveMinutesAgo;
-      });
-
-      // Check for high storage usage
-      const isStorageHigh = storageUsage.percentage > 80;
-
-      // Add notifications for new completions
-      recentCompletedJobs.forEach(job => {
-        const existingNotification = notifications.find(n => 
-          n.jobId === job.id && n.type === 'success'
-        );
-        
-        if (!existingNotification) {
-          const newNotification = {
-            id: Date.now() + Math.random(),
-            type: 'success',
-            message: `${job.job_type} conversion completed`,
-            timestamp: new Date().toISOString(),
-            jobId: job.id
-          };
-          setNotifications(prev => [newNotification, ...prev.slice(0, 4)]);
-        }
-      });
-
-      // Add storage warning if needed
-      if (isStorageHigh) {
-        const existingStorageWarning = notifications.find(n => 
-          n.type === 'warning' && n.message.includes('Storage usage high')
-        );
-        
-        if (!existingStorageWarning) {
-          const newNotification = {
-            id: Date.now() + Math.random(),
-            type: 'warning',
-            message: `Storage usage high: ${storageUsage.percentage.toFixed(1)}%`,
-            timestamp: new Date().toISOString()
-          };
-          setNotifications(prev => [newNotification, ...prev.slice(0, 4)]);
-        }
-      }
-    };
-
-    checkForNewNotifications();
-    
-    const interval = setInterval(checkForNewNotifications, 15000); // Check every 15 seconds
-    return () => clearInterval(interval);
-  }, [jobs, storageUsage, notifications]);
-
-  const checkDatabaseHealth = async () => {
+  const checkDatabaseHealth = useCallback(async () => {
     const startTime = Date.now();
     try {
       // Simple health check query
@@ -529,24 +491,18 @@ export const AdminDashboard = () => {
       });
       return false;
     }
-  };
+  }, [supabase]);
 
-  const loadDashboardData = async () => {
+  const loadDashboardData = useCallback(async () => {
     try {
       setLoading(true);
       
-      // Check database health first
-      const isHealthy = await checkDatabaseHealth();
-      if (!isHealthy) {
-      }
-      
-      
-      const [jobsData, filesData, statsData, storageData, storageCheck] = await Promise.all([
+      const [jobsData, filesData, statsData, storageData] = await Promise.all([
         databaseService.getJobs(20),
         databaseService.getRecentFiles(10),
         databaseService.getJobStats(),
         databaseService.getStorageStats(),
-        databaseService.checkStorageAndCleanup()
+        checkDatabaseHealth()
       ]);
 
       // Calculate processing time for jobs that don't have it
@@ -556,7 +512,7 @@ export const AdminDashboard = () => {
           const updatedAt = new Date(job.updated_at);
           const processingTimeMs = updatedAt.getTime() - createdAt.getTime();
           return { ...job, processing_time_ms: processingTimeMs };
-        } else if (!job.processing_time_ms && job.status === 'pending') {
+        } else if (!job.processing_time_ms && (job.status === 'pending' || job.status === 'processing')) {
           const createdAt = new Date(job.created_at);
           const now = new Date();
           const processingTimeMs = now.getTime() - createdAt.getTime();
@@ -570,36 +526,18 @@ export const AdminDashboard = () => {
       setJobStats(statsData);
       setStorageStats(storageData);
       
-      // Update storage usage
-      setStorageUsage({
-        percentage: storageCheck.currentUsage,
-        shouldCleanup: storageCheck.shouldCleanup,
-        lastCleanup: storageCheck.filesDeleted > 0 ? new Date().toISOString() : null
-      });
-
-      // Restore service states from localStorage instead of always starting them
-      const savedFileExpirationState = localStorage.getItem('fileExpirationServiceRunning');
-      const savedAutoCleanupState = localStorage.getItem('autoCleanupServiceRunning');
-      
-      // Update cleanup status based on saved state
-      setCleanupStatus({
-        isRunning: savedAutoCleanupState === 'true',
-        lastRun: savedAutoCleanupState === 'true' ? new Date().toISOString() : null,
-        filesDeleted: storageCheck.filesDeleted
-      });
-      
-      // Update file expiration status based on saved state
-      setFileExpirationStatus({
-        isRunning: savedFileExpirationState === 'true',
-        lastRun: savedFileExpirationState === 'true' ? new Date().toISOString() : null
-      });
+      // A refresh only reads storage usage. Cleanup is controlled separately.
+      const percentage = storageData.totalSize / (1024 ** 3) * 100;
+      setStorageUsage(prev => ({ ...prev, percentage, shouldCleanup: percentage > 60 }));
+      setCleanupStatus(prev => ({ ...prev, isRunning: cleanupService.getStatus().isRunning }));
+      setFileExpirationStatus(prev => ({ ...prev, isRunning: fileExpirationService.getStatus().isRunning }));
     } catch (error) {
       console.error('Error loading dashboard data:', error);
       setDatabaseHealth(prev => ({ ...prev, connected: false }));
     } finally {
       setLoading(false);
     }
-  };
+  }, [checkDatabaseHealth]);
 
   const handleCleanup = async () => {
     try {
@@ -691,6 +629,15 @@ export const AdminDashboard = () => {
   const deleteReportedIssue = async (issueId: string) => {
     const issueToDelete = reportedIssues.find((issue) => issue.id === issueId);
 
+    if (!issueToDelete || !confirm("Delete this report and its attached screenshot?")) return;
+    if (issueToDelete.image_path) {
+      const { error } = await supabase.storage.from('issue-images').remove([issueToDelete.image_path]);
+      if (error) {
+        alert("Could not remove the screenshot. The report was kept for retry.");
+        return;
+      }
+    }
+
     const { error } = await supabase
       .from('reported_issues')
       .delete()
@@ -698,10 +645,6 @@ export const AdminDashboard = () => {
     if (error) {
       alert(`Failed to delete issue: ${error.message}`);
       return;
-    }
-
-    if (issueToDelete?.image_path) {
-      await supabase.storage.from('issue-images').remove([issueToDelete.image_path]);
     }
 
     await loadReportedIssues();
@@ -725,41 +668,12 @@ export const AdminDashboard = () => {
   const handleDownloadJob = async (job: ConversionJob) => {
     try {
       
-      if (!job.output_files || !Array.isArray(job.output_files) || job.output_files.length === 0) {
-        setCleanupResult('No output files available for download');
-        alert('No output files available for download');
-        return;
-      }
+      const [path] = storedPaths(job);
+      if (!path) return;
+      const outputFile = job.output_files?.find(file => file?.path === path);
+      if (!outputFile) throw new Error("This file is no longer available.");
+      const downloadUrl = await databaseService.getDownloadUrl(path);
 
-      const outputFile = job.output_files[0];
-      
-      // Check if the output file has a direct URL (from ConvertAPI)
-      if (outputFile.Url) {
-        
-        // Create download link and trigger download
-        const link = document.createElement('a');
-        link.href = outputFile.Url;
-        link.download = outputFile.FileName || 'converted-file';
-        link.target = '_blank'; // Open in new tab as fallback
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        
-        setCleanupResult(`Download started: ${outputFile.FileName || 'converted-file'}`);
-        return;
-      }
-      
-      // Check if the output file has a path (stored in Supabase)
-      if (!outputFile.path) {
-        setCleanupResult('Output file missing download information');
-        alert('Output file missing download information');
-        return;
-      }
-
-      
-      // Get download URL for the first output file
-      const downloadUrl = await databaseService.getDownloadUrl(outputFile.path);
-      
       // Create download link and trigger download
       const link = document.createElement('a');
       link.href = downloadUrl;
@@ -772,7 +686,7 @@ export const AdminDashboard = () => {
       setCleanupResult(`Download started: ${outputFile.name || outputFile.fileName || 'converted-file'}`);
     } catch (error) {
       console.error('Error downloading file:', error);
-      setCleanupResult(`Download failed: ${error.message}`);
+      setCleanupResult(`Download failed: ${errorMessage(error)}`);
       alert('Failed to download file');
     }
   };
@@ -782,20 +696,8 @@ export const AdminDashboard = () => {
       try {
         setLoading(true);
         
-        // Delete associated files first
-        if (job.output_files && job.output_files.length > 0) {
-          const filePaths = job.output_files.map(file => file.path);
-          
-          const { error: storageError } = await supabase.storage
-            .from('pdf-files')
-            .remove(filePaths);
-          
-          if (storageError) {
-            console.error('Error deleting files from storage:', storageError);
-          } else {
-          }
-        }
-        
+        await deleteJobFiles(job);
+
         // Delete job from database
         const { error } = await supabase
           .from('file_processing_jobs')
@@ -812,7 +714,7 @@ export const AdminDashboard = () => {
         await loadDashboardData();
       } catch (error) {
         console.error('Error deleting job:', error);
-        setCleanupResult(`Failed to delete job: ${error.message}`);
+        setCleanupResult(`Failed to delete job: ${errorMessage(error)}`);
         alert('Failed to delete job');
       } finally {
         setLoading(false);
@@ -834,16 +736,10 @@ export const AdminDashboard = () => {
         for (const jobId of selectedJobs) {
           try {
             // Get job details first
-            const job = jobs.find(j => j.id === jobId);
+            const job = history.find(j => j.id === jobId);
             if (job) {
-              // Delete associated files
-              if (job.output_files && job.output_files.length > 0) {
-                const filePaths = job.output_files.map(file => file.path);
-                await supabase.storage
-                  .from('pdf-files')
-                  .remove(filePaths);
-              }
-              
+              await deleteJobFiles(job);
+
               // Delete job from database
               const { error } = await supabase
                 .from('file_processing_jobs')
@@ -945,7 +841,7 @@ export const AdminDashboard = () => {
       }
     } catch (error) {
       console.error('Error downloading file:', error);
-      setCleanupResult(`Download failed: ${error.message}`);
+      setCleanupResult(`Download failed: ${errorMessage(error)}`);
     }
   };
 
@@ -967,7 +863,7 @@ export const AdminDashboard = () => {
       await loadDashboardData();
     } catch (error) {
       console.error('Error deleting file:', error);
-      setCleanupResult(`Failed to delete file: ${error.message}`);
+      setCleanupResult(`Failed to delete file: ${errorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -1013,7 +909,7 @@ export const AdminDashboard = () => {
       await loadDashboardData(); // Refresh data
     } catch (error) {
       console.error('Error creating test job:', error);
-      setCleanupResult(`Test job failed: ${error.message}`);
+      setCleanupResult(`Test job failed: ${errorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -1024,9 +920,9 @@ export const AdminDashboard = () => {
       setLoading(true);
       
       // Test basic connection
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from('file_processing_jobs')
-        .select('count')
+        .select('id')
         .limit(1);
       
       if (error) {
@@ -1039,7 +935,7 @@ export const AdminDashboard = () => {
       await loadDashboardData();
     } catch (error) {
       console.error('Database check failed:', error);
-      setCleanupResult(`Database check failed: ${error.message}`);
+      setCleanupResult(`Database check failed: ${errorMessage(error)}`);
     } finally {
       setLoading(false);
     }
@@ -1065,7 +961,7 @@ export const AdminDashboard = () => {
           totalFiles: filesData.length,
           completedJobs: jobsData.filter(job => job.status === 'completed').length,
           failedJobs: jobsData.filter(job => job.status === 'failed').length,
-          pendingJobs: jobsData.filter(job => job.status === 'pending').length
+          pendingJobs: jobsData.filter(job => (job.status === 'pending' || job.status === 'processing')).length
         }
       };
       
@@ -1085,51 +981,129 @@ export const AdminDashboard = () => {
       setCleanupResult(`Data exported successfully! ${jobsData.length} jobs and ${filesData.length} files exported.`);
     } catch (error) {
       console.error('Export failed:', error);
-      setCleanupResult(`Export failed: ${error.message}`);
+      setCleanupResult(`Export failed: ${errorMessage(error)}`);
     } finally {
       setLoading(false);
     }
   };
 
   // Notification functions
-  const addNotification = (type: 'success' | 'error' | 'info' | 'warning', title: string, message: string) => {
-    const notification = {
-      id: Date.now().toString(),
-      type,
-      title,
-      message,
-      timestamp: new Date(),
-      read: false
-    };
-    
-    setNotifications(prev => [notification, ...prev]);
-    setUnreadCount(prev => prev + 1);
-    
-    // Auto-remove after 10 seconds
-    setTimeout(() => {
-      removeNotification(notification.id);
-    }, 10000);
-  };
+  const addNotification = useCallback((type: DashboardNotification['type'], title: string, message: string) => {
+    const notification = { id: crypto.randomUUID(), type, title, message, timestamp: new Date(), read: false };
+    setNotifications(prev => [notification, ...prev.slice(0, 19)]);
+  }, []);
 
   const removeNotification = (id: string) => {
     setNotifications(prev => prev.filter(n => n.id !== id));
   };
 
+  useEffect(() => {
+    if (localStorage.getItem('autoCleanupServiceRunning') === 'true') cleanupService.startAutoCleanup(30);
+    if (localStorage.getItem('fileExpirationServiceRunning') === 'true') fileExpirationService.startExpirationCleanup(30);
+    return () => {
+      cleanupService.stopAutoCleanup();
+      fileExpirationService.stopExpirationCleanup();
+    };
+  }, []);
+
+  const warnedStorage = useRef(false);
+  useEffect(() => {
+    const high = storageUsage.percentage > 80;
+    if (high && !warnedStorage.current) {
+      addNotification('warning', 'Storage usage high', `${storageUsage.percentage.toFixed(1)}% used`);
+    }
+    warnedStorage.current = high;
+  }, [storageUsage.percentage, addNotification]);
+
+  useEffect(() => {
+    loadDashboardData();
+  }, [loadDashboardData]);
+
+  // Supabase real-time subscriptions
+  useEffect(() => {
+    // Subscribe to job changes
+    const jobSubscription = supabase
+      .channel('jobs-changes')
+      .on('postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'file_processing_jobs'
+        },
+        (payload) => {
+
+          // Add notification based on job status
+          if (payload.eventType === 'UPDATE') {
+            const newRecord = payload.new as ConversionJob;
+            const oldRecord = payload.old as Partial<ConversionJob>;
+
+            if (newRecord.status !== oldRecord.status) {
+              if (newRecord.status === 'completed') {
+                addNotification('success', 'Job Completed', `Job "${newRecord.job_type}" has been completed successfully.`);
+              } else if (newRecord.status === 'failed') {
+                addNotification('error', 'Job Failed', `Job "${newRecord.job_type}" has failed. Check the details for more information.`);
+              }
+            }
+          } else if (payload.eventType === 'INSERT') {
+            const newRecord = payload.new as ConversionJob;
+            addNotification('info', 'Conversion recorded', `${newRecord.job_type} · ${newRecord.status}`);
+          }
+
+          // Refresh data when jobs change
+          loadDashboardData();
+        }
+      )
+      .subscribe();
+
+    // Subscribe to file changes
+    const fileSubscription = supabase
+      .channel('files-changes')
+      .on('postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'file_uploads'
+        },
+        (payload) => {
+
+          // Add notification for new files
+          if (payload.eventType === 'INSERT') {
+            const newRecord = payload.new as FileMetadata;
+            addNotification('info', 'New File Uploaded', `New file "${newRecord.file_name}" has been uploaded.`);
+          }
+
+          // Refresh data when files change
+          loadDashboardData();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      jobSubscription.unsubscribe();
+      fileSubscription.unsubscribe();
+    };
+  }, [addNotification, loadDashboardData, supabase]);
+
+  // Auto-refresh functionality
+  useEffect(() => {
+    if (autoRefresh) {
+      const interval = setInterval(loadDashboardData, 30000); // Refresh every 30 seconds
+      return () => clearInterval(interval);
+    }
+  }, [autoRefresh, loadDashboardData]);
+
   const markAsRead = (id: string) => {
     setNotifications(prev => 
       prev.map(n => n.id === id ? { ...n, read: true } : n)
     );
-    setUnreadCount(prev => Math.max(0, prev - 1));
   };
 
   const markAllAsRead = () => {
     setNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    setUnreadCount(0);
   };
 
   const clearAllNotifications = () => {
     setNotifications([]);
-    setUnreadCount(0);
   };
 
   const toggleNotifications = () => {
@@ -1174,20 +1148,19 @@ export const AdminDashboard = () => {
     return new Date(now - 30 * 24 * 60 * 60 * 1000);
   })();
 
-  const jobsInSelectedRange = jobs.filter(job => new Date(job.created_at) >= rangeStartBySelection);
   const filesInSelectedRange = recentFiles.filter(file => new Date(file.created_at) >= rangeStartBySelection);
 
-  const filteredJobs = jobsInSelectedRange.filter(job => {
-    const matchesSearch = job.job_type.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesStatus = statusFilter === 'all' || job.status === statusFilter;
-    return matchesSearch && matchesStatus;
-  });
+  const filteredJobs = pageState === 'ready' ? history : [];
 
   const filteredFiles = filesInSelectedRange.filter(file => {
     const matchesSearch = file.file_name.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesStatus = statusFilter === 'all' || file.conversion_status === statusFilter;
     return matchesSearch && matchesStatus;
   });
+
+  // A filter or live refresh may hide selected records. Never include a hidden row in bulk deletion.
+  const selectedJobs = jobSelection.filter(id => filteredJobs.some(job => job.id === id));
+  const selectedFiles = fileSelection.filter(id => filteredFiles.some(file => file.id === id));
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
@@ -1341,7 +1314,7 @@ export const AdminDashboard = () => {
                  </button>
                  
                  <button
-                   onClick={loadDashboardData}
+                   onClick={() => { void loadDashboardData(); void fetchApiHealth(); }}
                    className="p-2 bg-white/10 hover:bg-white/20 rounded-lg transition-colors"
                    title="Refresh Data"
                  >
@@ -1362,14 +1335,14 @@ export const AdminDashboard = () => {
               {[
                 { id: 'overview', label: 'Overview', icon: BarChart3, count: jobStats.total },
                 { id: 'issues', label: 'Issues', icon: AlertTriangle, count: reportedIssues.filter((i) => i.status === 'open').length },
-                { id: 'lightsail', label: 'Lightsail', icon: Monitor },
-                { id: 'jobs', label: 'Jobs', icon: Database, count: jobs.length },
+                { id: 'lightsail', label: 'Server health', icon: Monitor },
+                { id: 'jobs', label: 'Jobs', icon: Database, count: jobStats.total },
                 { id: 'files', label: 'Files', icon: FileText, count: recentFiles.length },
                 { id: 'settings', label: 'Settings', icon: Settings }
               ].map((tab) => (
                 <button
                   key={tab.id}
-                  onClick={() => setSelectedTab(tab.id as any)}
+                  onClick={() => setSelectedTab(tab.id as AdminTab)}
                    className={`flex items-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 sm:py-3 border-b-2 transition-all duration-200 text-sm sm:text-base whitespace-nowrap ${
                      selectedTab === tab.id
                        ? 'border-blue-500 text-blue-600 bg-blue-50 dark:bg-blue-900/20 dark:text-blue-400'
@@ -1397,7 +1370,7 @@ export const AdminDashboard = () => {
                 <Calendar className="h-4 w-4 text-gray-500" />
                  <select
                    value={selectedTimeRange}
-                   onChange={(e) => setSelectedTimeRange(e.target.value as any)}
+                   onChange={(e) => setSelectedTimeRange(e.target.value as typeof selectedTimeRange)}
                    className="px-2 sm:px-3 py-1 sm:py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm sm:text-base"
                  >
                   <option value="1h">Last Hour</option>
@@ -1430,10 +1403,32 @@ export const AdminDashboard = () => {
       <div className="container mx-auto px-4 py-6 bg-gray-50 dark:bg-gray-900">
         {selectedTab === 'overview' && (
           <div className="space-y-6">
-            {/* Existing overview content (stats, activity, etc.) stays below */}
+            {apiHealth.error && <p role="alert" className="text-destructive">{apiHealth.error}</p>}
           </div>
         )}
 
+        {(selectedTab === 'overview' || selectedTab === 'lightsail') && apiHealth.host && (
+          <section className="grid gap-3 sm:grid-cols-3 mb-6" aria-label="Server resources">
+            {([
+              ['CPU', apiHealth.host.cpuPercent, undefined, undefined],
+              ['RAM', undefined, apiHealth.host.ramUsed, apiHealth.host.ramTotal],
+              ['Disk', undefined, apiHealth.host.diskUsed, apiHealth.host.diskTotal],
+            ] as const).map(([label, cpu, used, total]) => {
+              const percent = cpu ?? (total && used !== undefined ? used * 100 / total : undefined);
+              return <div className="rounded-xl border bg-card p-4" key={label}>
+                <div className="flex justify-between font-medium">
+                  <span>Server {label}</span><span>{percent === undefined ? 'Unavailable' : percent.toFixed(1) + '%'}</span>
+                </div>
+                {percent !== undefined && <progress aria-label={label} className="w-full accent-blue-600" max={100} value={percent} />}
+                <p className="text-sm text-muted-foreground">{total && used !== undefined ?
+                  `${formatFileSize(used)} of ${formatFileSize(total)} used` : label === 'CPU' ? 'Latest sample' : ''}</p>
+              </div>;
+            })}
+            {!!apiHealth.droppedStats && <p role="alert" className="text-destructive col-span-full">
+              {apiHealth.droppedStats} conversion statistics could not be saved since restart.
+            </p>}
+          </section>
+        )}
         {selectedTab === 'issues' && (
           <div className="space-y-4">
             <div className="bg-white dark:bg-gray-800 p-6 rounded-xl border border-gray-200 dark:border-gray-700 shadow-sm">
@@ -1519,46 +1514,11 @@ export const AdminDashboard = () => {
                 <div className="flex items-center justify-between mb-3">
                   <h3 className="text-lg font-semibold flex items-center gap-2">
                     <Monitor className="h-5 w-5 text-green-500" />
-                    Lightsail Health
+                    Server health
                   </h3>
                   <button
-                    onClick={async () => {
-                      // Lightweight re-check using existing effect logic
-                      try {
-                        setApiHealth((prev) => ({ ...prev, loading: true, error: null }));
-                        const response = await fetch(`${apiBaseUrl}/admin/health`, {
-                          headers: apiKey ? { 'x-api-key': apiKey } : undefined,
-                        });
-                        const data = await response.json().catch(() => ({}));
-                        if (!response.ok) {
-                          throw new Error(data?.message || `Status ${response.status}`);
-                        }
-        setApiHealth({
-          loading: false,
-          lastChecked: new Date().toISOString(),
-          error: null,
-          nodeApi: data.nodeApi || null,
-          pythonApi: data.pythonApi || null,
-          storage: data.storage
-            ? {
-                totalBytes: data.storage.totalBytes || 0,
-                uploadBytes: data.storage.uploadDir?.bytes || 0,
-                outputBytes: data.storage.outputDir?.bytes || 0,
-                uploadFiles: data.storage.uploadDir?.files || 0,
-                outputFiles: data.storage.outputDir?.files || 0,
-              }
-            : undefined,
-        });
-                      } catch (error: any) {
-                        setApiHealth((prev) => ({
-                          ...prev,
-                          loading: false,
-                          error: error?.message || 'Failed to refresh health',
-                          lastChecked: new Date().toISOString(),
-                        }));
-                      }
-                    }}
-                    disabled={apiHealth.loading || !apiBaseUrl}
+                    onClick={fetchApiHealth}
+                    disabled={apiHealth.loading}
                     className="inline-flex items-center gap-1 px-3 py-1 text-xs border border-gray-300 dark:border-gray-600 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
                   >
                     <RefreshCw className={`h-3 w-3 ${apiHealth.loading ? 'animate-spin' : ''}`} />
@@ -1567,7 +1527,7 @@ export const AdminDashboard = () => {
                 </div>
                 <div className="space-y-3 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Node API</span>
+                    <span className="text-gray-500 dark:text-gray-400">Go API</span>
                     <span className={`px-2 py-1 rounded-full text-xs font-medium ${
                       apiHealth.nodeApi?.status === 'ok'
                         ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400'
@@ -1619,9 +1579,15 @@ export const AdminDashboard = () => {
                   <Activity className="h-5 w-5 text-blue-500" />
                   Resource usage
                 </h3>
+                {apiHealth.metrics && <div className="mb-4 space-y-2 text-sm">
+                  <p>API container · {apiHealth.metrics.cpuPercent}% CPU · {apiHealth.metrics.containerMB} MB RAM</p>
+                  <p>Active requests · {apiHealth.metrics.inFlight} / {apiHealth.metrics.capacity}</p>
+                  <p>Since restart · {apiHealth.metrics.completed} completed · {apiHealth.metrics.failed} failed · {apiHealth.metrics.rejected} busy</p>
+                  <p>Average conversion · {(apiHealth.metrics.averageMs / 1000).toFixed(2)} s</p>
+                </div>}
                 <div className="space-y-3 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Node memory</span>
+                    <span className="text-gray-500 dark:text-gray-400">Go memory</span>
                     <span className="font-mono text-gray-900 dark:text-gray-100">
                       {apiHealth.nodeApi?.memoryMb !== undefined
                         ? `${apiHealth.nodeApi.memoryMb} MB`
@@ -1629,7 +1595,7 @@ export const AdminDashboard = () => {
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
-                    <span className="text-gray-500 dark:text-gray-400">Node uptime</span>
+                    <span className="text-gray-500 dark:text-gray-400">Go uptime</span>
                     <span className="font-mono text-gray-900 dark:text-gray-100">
                       {apiHealth.nodeApi?.uptimeSeconds !== undefined
                         ? formatUptime(apiHealth.nodeApi.uptimeSeconds)
@@ -1739,12 +1705,20 @@ export const AdminDashboard = () => {
             </div>
 
 
+            <section className="bg-card p-6 rounded-lg border overflow-auto">
+              <h3 className="text-xl font-semibold">Server tool success rates</h3>
+              <p className="text-sm text-muted-foreground mt-1 mb-3">Completed and failed conversions · {selectedTimeRange}. Browser-only tools and cancelled jobs are excluded.</p>
+              {byTool.length?<table className="w-full text-left text-sm"><thead><tr><th>Tool</th><th>Attempts</th><th>Failed</th><th>Success</th></tr></thead>
+              <tbody>{byTool.map(([tool,{completed,failed}])=><tr key={tool} className="border-t">
+                <th scope="row" className="font-medium py-2">{tool}</th><td>{completed+failed}</td><td>{failed}</td><td>{(completed*100/(completed+failed)).toFixed(1)}%</td>
+              </tr>)}</tbody></table>:<p>No results for this time range.</p>}
+            </section>
             {/* Real-time Activity Feed */}
             <div className="bg-card p-6 rounded-lg border">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-xl font-semibold flex items-center gap-2">
                   <Activity className="h-5 w-5" />
-                  Real-time Activity
+                  Recent conversions
                 </h3>
                 <div className="flex items-center gap-2">
                   <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
@@ -1795,7 +1769,7 @@ export const AdminDashboard = () => {
                       }`}>
                         {job.status}
                       </span>
-                      {job.status === 'pending' && (
+                      {(job.status === 'pending' || job.status === 'processing') && (
                         <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
                       )}
                     </div>
@@ -1828,7 +1802,7 @@ export const AdminDashboard = () => {
                   </div>
                   <select
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as any)}
+                    onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
                     className="w-full sm:w-auto px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
                   >
                     <option value="all">All Status</option>
@@ -1844,6 +1818,14 @@ export const AdminDashboard = () => {
               </div>
 
               {/* Bulk Actions */}
+              <div className="flex flex-wrap items-center gap-4 mb-4 text-sm">
+                <label><input type="checkbox" checked={allDates} onChange={e => setAllDates(e.target.checked)} /> All dates</label>
+                <span>{matches} results · Page {page + 1} of {pages}</span>
+                <button className="text-primary disabled:opacity-40" disabled={!page || pageState !== 'ready'}
+                  onClick={() => { setSelectedJobs([]); setPage(page - 1); }}>Previous</button>
+                <button className="text-primary disabled:opacity-40" disabled={page + 1 >= pages || pageState !== 'ready'}
+                  onClick={() => { setSelectedJobs([]); setPage(page + 1); }}>Next</button>
+              </div>
               {selectedJobs.length > 0 && (
                 <div className="mb-4 p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
                   <div className="flex items-center justify-between">
@@ -1895,7 +1877,8 @@ export const AdminDashboard = () => {
                     {filteredJobs.length === 0 ? (
                       <tr>
                         <td colSpan={6} className="text-center py-8 text-gray-500 dark:text-gray-400">
-                          No jobs found
+                          {pageState === 'loading' ? 'Loading jobs…' : pageState === 'error' ?
+                            'Could not load jobs. Refresh to retry.' : 'No jobs found. Try All dates or clear the filters.'}
                         </td>
                       </tr>
                     ) : (
@@ -1941,7 +1924,7 @@ export const AdminDashboard = () => {
                           <td className="py-4 px-4 text-sm text-gray-600 dark:text-gray-400">
                             <div className="flex items-center gap-2">
                               {formatProcessingTime(job.processing_time_ms, job.status)}
-                              {job.status === 'pending' && (
+                              {(job.status === 'pending' || job.status === 'processing') && (
                                 <div className="w-2 h-2 bg-blue-500 rounded-full animate-pulse"></div>
                               )}
                             </div>
@@ -1957,13 +1940,13 @@ export const AdminDashboard = () => {
                               </button>
                               <button 
                                 onClick={() => handleDownloadJob(job)}
-                                disabled={job.status !== 'completed' || !job.output_files || job.output_files.length === 0}
+                                disabled={!canDownload(job)}
                                 className={`p-2 rounded-lg transition-colors ${
-                                  job.status === 'completed' && job.output_files && job.output_files.length > 0
+                                  canDownload(job)
                                     ? 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-400'
                                     : 'text-gray-300 dark:text-gray-600 cursor-not-allowed'
                                 }`}
-                                title={job.status === 'completed' && job.output_files && job.output_files.length > 0 ? "Download" : "No files available"}
+                                title={canDownload(job) ? "Download" : "No files available"}
                               >
                                 <Download className="h-4 w-4" />
                               </button>
@@ -2005,7 +1988,7 @@ export const AdminDashboard = () => {
                   </div>
                   <select
                     value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value as any)}
+                    onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
                     className="w-full sm:w-auto px-3 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
                   >
                     <option value="all">All Status</option>
@@ -2015,6 +1998,14 @@ export const AdminDashboard = () => {
                   </select>
                 </div>
               </div>
+
+              {filteredFiles.length > 0 && (
+                <label className="flex items-center gap-2 text-sm mb-4">
+                  <input type="checkbox" checked={selectedFiles.length === filteredFiles.length}
+                    onChange={handleSelectAllFiles} />
+                  Select all visible files
+                </label>
+              )}
 
               {/* Bulk Actions for Files */}
               {selectedFiles.length > 0 && (
@@ -2543,7 +2534,7 @@ export const AdminDashboard = () => {
                 >
                   Delete Job
                 </button>
-                {selectedJob.status === 'completed' && selectedJob.output_files && selectedJob.output_files.length > 0 && (
+                {canDownload(selectedJob) && (
                   <button
                     onClick={() => handleDownloadJob(selectedJob)}
                     className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
