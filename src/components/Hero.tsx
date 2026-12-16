@@ -1,16 +1,33 @@
-export const Hero = () => {
+import { CircleCheck } from "lucide-react";
+import type { ReactNode } from "react";
+
+function Feature({ children }: { children: ReactNode }) {
   return (
-    <section className="pt-10 pb-6 md:pt-14 md:pb-8">
-      <div className="container mx-auto px-4 text-center">
-        <div className="max-w-4xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl md:text-[40px] font-bold leading-tight tracking-tight text-foreground mb-4">
-            Free online <span className="text-primary">PDF</span> and image tools
-          </h1>
-          <p className="text-muted-foreground text-sm md:text-base max-w-2xl mx-auto leading-relaxed">
-            Merge, split or compress a PDF, convert documents and prepare photos for application forms. No account required.
-          </p>
-        </div>
-      </div>
-    </section>
+    <li>
+      <CircleCheck size={20} aria-hidden="true" />
+      <span>{children}</span>
+    </li>
   );
-};
+}
+
+export const Hero = () => (
+  <section className="home-hero">
+    <div className="home-intro">
+      <h1>
+        Free online <span>PDF</span> and <span>image tools</span><span className="home-period">.</span>
+      </h1>
+      <ul className="home-features">
+        <Feature>Uploaded files are <strong>automatically deleted</strong> after conversion.</Feature>
+        <Feature><strong>No login or sign-up</strong> required.</Feature>
+        <Feature><strong>Fast conversions</strong> with secure file transfers.</Feature>
+        <Feature>Merge PDFs or resize photos <strong>in a few clicks.</strong></Feature>
+      </ul>
+    </div>
+    <img
+      src="/pdf-tools-illustration.webp"
+      width={1200}
+      height={960}
+      alt=""
+    />
+  </section>
+);

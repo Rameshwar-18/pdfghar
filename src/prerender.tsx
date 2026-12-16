@@ -2,7 +2,7 @@ import { renderToPipeableStream } from "react-dom/server";
 import { StaticRouter } from "react-router-dom";
 import { PassThrough } from "node:stream";
 import App from "./App";
-export { pages, metadata } from "./seo";
+export { pages, metadata, fillSeoTemplate } from "./seo";
 
 export function render(path: string) {
   return new Promise<string>((resolve, reject) => {

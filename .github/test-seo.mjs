@@ -18,6 +18,7 @@ for (const url of urls) {
   const path = new URL(url).pathname;
   const html = await (await fetch(baseURL + path)).text();
   assert.equal(html.match(/<h1\b/g)?.length, 1, path);
+  assert.match(html, /<main\b[^>]*\bid="content"/, path);
   assert.ok(html.includes('<link rel="icon" type="image/png" sizes="192x192" href="/icon.png"'), path);
   assert.ok(html.includes('<html lang="en">'), path);
   assert.doesNotMatch(html, /href="\/hi"|lang=hi|[\u0900-\u097f]/, path);
@@ -27,8 +28,11 @@ for (const url of urls) {
   assert.equal(schema.url, url);
   titles.add(html.match(/<title>([^<]+)/)[1]);
   descriptions.add(html.match(/name="description" content="([^"]+)/)[1]);
-  if (schema["@type"] === "WebApplication")
-    assert.ok(html.includes("Related tools and guides"));
+  if (schema["@type"] === "WebApplication") {
+    assert.match(html, /<nav[^>]*aria-label="Related tools"[^>]*>\s*<a /, path);
+    assert.match(html, /<footer\b[\s\S]*?href="\/blog"/, path);
+    assert.ok(html.includes('id="faq-title"'), path);
+  }
   for (const [, href] of html.matchAll(/href="(\/[^"]*)"/g)) {
     if (!href.includes("."))
       assert.ok(urls.includes("https://pdfghar.in" + href.split("?")[0]), href);

@@ -1,11 +1,9 @@
 import { readFile, writeFile, mkdir, unlink } from "node:fs/promises";
 import { dirname } from "node:path";
 import { prepareAssets } from "./tool-assets.mjs";
-import { render, pages, metadata } from "./dist-ssr/prerender.js";
+import { render, pages, metadata, fillSeoTemplate } from "./dist-ssr/prerender.js";
 
 const template = await readFile("dist/index.html", "utf8");
-const escape = (s) =>
-  s.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 const manifest = JSON.parse(await readFile("dist/route-assets.json", "utf8"));
 await unlink("dist/route-assets.json");
 const urls = [];
@@ -50,11 +48,8 @@ for (const path of [...Object.keys(pages), "/admin", "/404"]) {
       (file) => '<link rel="modulepreload" crossorigin href="/' + file + '">',
     )
     .join("\n");
-  const html = template
+  const html = fillSeoTemplate(template, meta)
     .replace("</head>", preload + "\n</head>")
-    .replace(/__SEO_(\w+)__/g, (_, key) =>
-      key === "json" ? meta.json : escape(meta[key]),
-    )
     .replace(
       '<div id="root"></div>',
       () => '<div id="root" data-path="' + path + '">' + body + "</div>",

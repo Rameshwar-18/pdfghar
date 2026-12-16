@@ -1,3 +1,5 @@
+import { UploadBox } from "@/components/UploadBox";
+import { CurrentToolIcon } from "@/components/ToolIcon";
 import {MergeOrder} from "@/components/MergeOrder";
 import {startTool} from "@/lib/toolEvents";
 import {ToolGuide} from "@/components/ToolGuide";
@@ -5,7 +7,7 @@ import { useTransfer } from "@/hooks/useTransfer";
 import { useState, useCallback } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
-import { Download, Upload, File as FileIcon, X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import { useDropzone, type Accept } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { convertJPGToPDF, convertPDFToJPG, downloadFile, downloadMultipleFiles } from "@/lib/conversionUtils";
@@ -207,7 +209,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       {isDragActive && (
         <div className="fixed inset-0 z-40 bg-primary/5 border-4 border-dashed border-primary flex items-center justify-center">
           <div className="bg-card rounded-2xl p-10 shadow-2xl text-center">
-            <FileIcon className="h-16 w-16 text-primary mx-auto mb-4 animate-bounce" />
+            <CurrentToolIcon size={64} className="mx-auto mb-4" />
             <p className="text-2xl font-bold text-primary">Drop your files here</p>
           </div>
         </div>
@@ -216,35 +218,16 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
       <input aria-label="Choose input file" {...getInputProps()} />
 
       {/* Main content */}
-      <main className="flex-1 flex flex-col items-center justify-center px-4">
+      <main id="content" className={hasFiles ? "flex-1 flex flex-col items-center justify-center px-4" : "upload-area"}>
         {!hasFiles ? (
-          /* Upload state - clean centered layout like iLovePDF */
-          <div className="w-full max-w-2xl text-center py-8 md:py-24">
-            <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              {title}
-            </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">
-              {description}
-            </p>
-
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-smooth max-w-xl mx-auto">
-              <div className="flex flex-col items-center gap-4">
-                <Upload className="h-6 w-6 text-muted-foreground" />
-                <button
-                  type="button"
-                  onClick={open}
-                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-smooth shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/25 active:scale-[0.98]"
-                >
-                  Select {getFileTypeLabel()} files
-                </button>
-                <p className="text-muted-foreground text-sm">
-                  or drop {getFileTypeLabel()}s here
-                </p>
-                <p className="text-muted-foreground text-xs mt-1">Max file size: {limit.label} per file</p>
-                {getConversionType() && <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>}
-              </div>
-            </div>
-          </div>
+          <UploadBox
+            title={title}
+            description={description}
+            buttonLabel={`Select ${getFileTypeLabel()} ${isMultiple ? "files" : "file"}`}
+            limit={limit}
+            onChoose={open}
+            dragging={isDragActive}
+          />
         ) : (
           /* Files selected state */
           <div className="w-full max-w-2xl text-center py-8 md:py-24">
@@ -260,9 +243,7 @@ const ConversionTool = ({ title, description, inputFormat, outputFormat, pdfOper
                     key={index}
                     className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm"
                   >
-                    <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center shrink-0">
-                      <FileIcon className="h-4 w-4 text-primary" />
-                    </div>
+                    <CurrentToolIcon size={28} />
                     <span className="flex-1 truncate font-medium text-foreground text-sm text-left">{file.name}</span>
                     <span className="text-muted-foreground text-xs shrink-0">
                       {(file.size / 1024 / 1024).toFixed(2)} MB

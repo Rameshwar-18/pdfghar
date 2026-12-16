@@ -1,4 +1,10 @@
-
+@import "@fontsource-variable/source-sans-3";
+@import "./home.css";
+@import "./about.css";
+@import "./header.css";
+@import "./tool-icon.css";
+@import "./guide.css";
+@import "./upload-box.css";
 
 @tailwind base;
 @tailwind components;
@@ -8,6 +14,7 @@
   :root {
     --background: 0 0% 100%;
     --foreground: 220 20% 14%;
+    --panel-blue: #edf4ff;
 
     --card: 0 0% 100%;
     --card-foreground: 220 20% 14%;
@@ -90,7 +97,6 @@
 
   body {
     @apply bg-background text-foreground;
-    font-family: system-ui, -apple-system, sans-serif;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
 
@@ -109,6 +115,17 @@
   }
   ::-webkit-scrollbar-thumb:hover {
     @apply bg-foreground/25;
+  }
+}
+
+@layer components {
+  .action-button {
+    @apply inline-flex items-center justify-center gap-1.5 bg-blue-600 px-3 py-1.5 text-sm font-semibold text-white transition-colors hover:bg-blue-700 active:bg-blue-800;
+    border-radius: .625rem;
+  }
+
+  @media (max-width: 64rem), (pointer: coarse) {
+    .action-button { min-height: 2.75rem; }
   }
 }
 
@@ -162,7 +179,30 @@ html:not([data-ready]) #root[data-path] input[type=file] { pointer-events:none }
 
 :focus-visible { outline: 3px solid #2563eb; outline-offset: 4px; }
 main {scroll-margin-top: 72px}
-footer a:hover {text-decoration:underline}
+.site-footer {
+  padding-block: clamp(2rem, 4vw, 3rem);
+  background: var(--panel-blue);
+  color: #41495c;
+}
+
+.site-footer nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.125rem;
+  padding-block: .25rem;
+  line-height: 1.4;
+}
+
+.site-footer nav a:is(:hover, :focus-visible) {
+  color: hsl(var(--primary));
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+@media (pointer: coarse) {
+  .site-footer nav a { min-height: 2.75rem; }
+}
+
 @media(max-width:640px){
   input:not([type=range]), select, textarea {font-size:16px}
   button:not([hidden]),header a {min-height:44px}

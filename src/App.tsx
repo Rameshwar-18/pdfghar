@@ -1,4 +1,5 @@
 import { useToast } from "@/hooks/use-toast";
+import { Footer } from "@/components/Footer";
 import { Routes, Route, useLocation } from "react-router-dom";
 import { useEffect, lazy, Suspense } from "react";
 
@@ -83,25 +84,6 @@ function RouteEffects() {
   return null;
 }
 
-import { Link } from "react-router-dom";
-function SupportLinks() {
-  const { pathname } = useLocation();
-  if (pathname.startsWith("/admin") || pathname === "/") return null;
-  return (
-    <footer className="border-t px-4 py-6 text-sm text-muted-foreground">
-      <nav
-        aria-label="Help and policies"
-        className="flex flex-wrap justify-center gap-x-6 gap-y-3"
-      >
-        <Link to="/">PDF Ghar</Link>
-        <Link to="/blog">Guides</Link>
-        <Link to="/privacy">Privacy</Link>
-        <Link to="/terms">Terms</Link>
-        <Link to="/contact">Contact</Link>
-      </nav>
-    </footer>
-  );
-}
 const App = () => {
   return (
     <>
@@ -160,7 +142,7 @@ const App = () => {
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
-      <SupportLinks />
+      <Footer />
     </>
   );
 };

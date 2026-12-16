@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 380" fill="none">
+  <path fill="#edf5ff" d="M69 334C9 237 90 76 208 69c116-7 168 31 248 88 66 47 87 126 32 177Z"/>
+  <circle cx="105" cy="98" r="33" fill="#ffbf51"/>
+  <g stroke="#23385d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Clouds and paper plane -->
+    <path fill="white" stroke="#90bdf5" d="M32 133c0-9 9-15 17-13 4-24 40-24 43 1 11-4 21 2 21 12Zm391 25c0-8 7-14 16-13 6-24 39-21 41 2 9-2 15 3 16 11Z"/>
+    <path d="M336 116c45-51 81 4 51 7-23 2-9-42 63-55" stroke="#547fd3" stroke-width="2.4" stroke-dasharray="6 8"/>
+    <g transform="rotate(-9 479 62)">
+      <path d="m435 56 83-24-33 63-15-23-13 9-2-18Z" fill="#fff"/>
+      <path d="m457 81 13-9 48-40-63 31Z" fill="#85bdff"/>
+      <path d="m457 81 4-15 57-34" stroke-width="2"/>
+    </g>
+    <!-- House -->
+    <path fill="#ffb94d" d="M314 65h40v88h-40z"/>
+    <path d="M340 68v69" stroke="#ed892e" stroke-width="10"/>
+    <rect x="308" y="52" width="52" height="16" rx="4" fill="#ffcd69"/>
+    <path fill="#fff" d="M119 166 246 58l128 108v168H119Z"/>
+    <path fill="#dceaff" stroke="none" d="M121 196 246 91l126 105v-34L246 58 121 166Zm0 113h251v23H121Z"/>
+    <path d="M86 157 233 34q13-11 26 0l147 123a14 14 0 0 1-18 22L246 61 104 179a14 14 0 0 1-18-22Z" fill="#4385ff"/>
+    <path d="M92 161 237 40q9-8 18 0l58 48" stroke="#9dcaff" stroke-width="4"/>
+    <path d="m102 169 139-116q5-4 10 0l141 117" stroke="#2462cd" stroke-width="7"/>
+    <circle cx="246" cy="136" r="27" fill="#fff"/>
+    <circle cx="246" cy="136" r="19" stroke-width="2.5" fill="#ffcb64"/>
+    <path d="M246 117v38m-19-19h38" stroke-width="2.5"/>
+    <path fill="#548fff" d="M208 326V224a38 38 0 0 1 76 0v102Z"/>
+    <path d="M216 315v-89a31 31 0 0 1 34-32" stroke="#9dceff" stroke-width="4"/>
+    <circle cx="268" cy="269" r="5.5" fill="#ffbf51"/>
+    <path d="M201 323h90v11h-90z" fill="#dbe8ff"/>
+    <rect x="142" y="200" width="46" height="57" rx="4" fill="#ffd476"/>
+    <path d="M165 200v57m-23-29h46"/>
+    <rect x="136" y="257" width="58" height="9" rx="3" fill="#80baff"/>
+    <path d="M128 181h14m-9-7h15m40 117h-11m16 7h-8" stroke="#a7c9f3"/>
+    <!-- Shrubs -->
+    <path d="M79 333c-37-15-45-54-3-46-20-21-3-57 20-28 4-25 37-30 40 11 32-25 43 11 28 24 26-5 27 25 8 39Z" fill="#4dd0af"/>
+    <path d="M118 329q-1-39-6-57m5 43 32-25m-34 12-23-20" stroke-width="2.5"/>
+    <path d="M53 334c-18-1-23-27 1-29 12-35 55-13 50 8 21-8 27 12 20 21Z" fill="#199f92"/>
+    <!-- Documents tucked into a folder -->
+    <path fill="#f7a62d" d="M297 321V211q0-11 11-11h64l17 16h91q11 0 11 12v92q0 14-14 14H311q-14 0-14-13Z"/>
+    <g transform="rotate(-10 356 199)">
+      <path fill="#fff" d="M311 123q0-6 6-6h70l26 26v128H311Z"/>
+      <path d="M387 117v26h26" fill="#cadaf7"/>
+      <rect x="323" y="142" width="54" height="27" rx="5" fill="#ee5545" stroke="none"/>
+      <g stroke="white" stroke-width="3.2">
+        <path d="M333 162v-13h5a4 4 0 0 1 0 8h-5m15 5v-13h3a6.5 6.5 0 0 1 0 13Zm15 0v-13h7m-7 6h6"/>
+      </g>
+      <path d="M327 184h65m-65 13h46m-46 13h56" stroke="#a9c5ec" stroke-width="5"/>
+    </g>
+    <g transform="rotate(11 441 200)">
+      <rect x="392" y="163" width="98" height="87" rx="5" fill="#fff"/>
+      <rect x="402" y="173" width="78" height="59" rx="2" stroke="none" fill="#b8e1ff"/>
+      <circle cx="419" cy="188" r="8" fill="#ffad38" stroke="none"/>
+      <path d="m402 226 26-25 14 12 18-23 20 21v21h-78Z" fill="#18ad99" stroke="none"/>
+    </g>
+    <path d="M298 324l16-80q2-10 13-10h169q12 0 10 12l-15 76q-3 12-16 12H310q-9 0-12-10Z" fill="#ffbf51"/>
+    <path d="m315 279 6-30q1-7 9-7h153" stroke="#ffe3a8" stroke-width="5"/>
+    <path d="M306 326h167q8 0 10-9l10-48" stroke="#f49a28" stroke-width="6"/>
+    <rect x="378" y="269" width="50" height="21" rx="5" fill="white" transform="skewX(-10) translate(49)"/>
+    <path d="M391 279h23" stroke-width="3"/>
+    <circle cx="481" cy="303" r="35" fill="#17b391"/>
+    <path d="m465 304 11 11 22-25" stroke="white" stroke-width="7"/>
+    <path d="M29 335h432m40 0h29"/>
+  </g>
+  <g fill="#4285ff">
+    <circle cx="40" cy="210" r="4"/><circle cx="396" cy="47" r="4"/><circle cx="167" cy="31" r="3"/>
+  </g>
+  <path fill="#ffad38" d="M164 65q2 13 13 14-11 2-13 14-2-12-13-14 11-1 13-14Zm352 114q2 11 12 12-10 2-12 12-2-10-12-12 10-1 12-12Z"/>
+  <circle cx="80" cy="179" r="5" fill="#19b3ae"/>
+</svg>

@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
+import { fillSeoTemplate, metadata } from "./src/seo";
 
 // Expose an explicit allowlist, even if an old hosting environment still has
 // VITE_ secrets defined. Never substitute the entire environment into the app.
@@ -31,6 +32,17 @@ export default defineConfig(({ mode }) => {
       port: 8080,
     },
     plugins: [react(),{
+      name: "local-page-metadata",
+      apply: "serve",
+      transformIndexHtml: {
+        // Fill the canonical URL before Vite treats the placeholder as a relative link.
+        order: "pre",
+        handler(html, { originalUrl }) {
+          const pathname = (originalUrl || "/").split("?")[0].toLowerCase().replace(/\/+$/, "") || "/";
+          return fillSeoTemplate(html, metadata(pathname));
+        },
+      },
+    },{
       name:"local-tool-assets",
       apply:"serve",
       configureServer(server){

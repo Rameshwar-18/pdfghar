@@ -44,9 +44,17 @@ try {
   await page.goto('/');
   await page.locator('html[data-ready]').waitFor();
   // Lazy loading may still be pending after the window load event.
-  await page.locator('#tools a[href]').first().waitFor();
-  const tools = await page.locator('#tools a[href]').evaluateAll(links => links.map(a => a.pathname));
+  const cards = page.locator('#tool-grid a[href]');
+  await cards.first().waitFor();
+  assert.equal(await cards.count(), 11);
+  const more = page.getByRole('button', { name: 'More Tools', exact: true });
+  await more.click();
+  await page.locator('#tool-grid a[href="/rotate-pdf"]').waitFor();
+  const tools = await cards.evaluateAll(links => links.map(a => a.pathname));
   assert.equal(new Set(tools).size, 25);
+  await page.getByRole('button', { name: 'Show fewer tools' }).click();
+  await more.waitFor();
+  assert.equal(await cards.count(), 11);
   const browserTools = new Set(['/rotate-and-merge-pdf','/merge-pdf', '/rotate-pdf', '/watermark-pdf',
     '/unlock-pdf', '/jpg-to-pdf', '/pdf-to-jpg', '/compress-image','/passport-photo','/resize-signature','/remove-pdf-pages','/organize-pdf','/number-pdf-pages','/protect-pdf','/ocr-pdf']);
   const descriptions = new Set();
@@ -54,7 +62,7 @@ try {
   for (const path of tools) {
     console.log('Checking', path);
     await page.goto(path);
-  await page.locator('html[data-ready]').waitFor();
+    await page.locator('html[data-ready]').waitFor();
     await page.locator('input[type=file]').first().waitFor({ state: 'attached' });
     const mb = browserTools.has(path) ? 50 : 25;
     await page.getByText('Max file size: ' + mb + ' MB per file', { exact: true }).waitFor();

@@ -55,8 +55,8 @@ export default function Info({ path }: { path: keyof typeof copy }) {
   return (
     <>
       <Header />
-      <main className="mx-auto max-w-3xl px-5 py-12 sm:py-16">
-        <Link to="/" className="text-primary underline">
+      <main id="content" className="mx-auto max-w-3xl px-5 py-12 sm:py-16">
+        <Link to="/" className="action-button">
           ← All tools
         </Link>
         <h1 className="mt-5 text-4xl font-bold">{pages[path].title}</h1>
@@ -96,12 +96,12 @@ export default function Info({ path }: { path: keyof typeof copy }) {
         )}
         <nav
           aria-label="Further information"
-          className="mt-10 flex flex-wrap gap-5 border-t pt-6"
+          className="mt-10 flex flex-wrap gap-3 border-t pt-6"
         >
           {Object.keys(copy)
             .filter((p) => p !== path)
             .map((p) => (
-              <Link className="text-primary underline" key={p} to={p}>
+              <Link className="action-button" key={p} to={p}>
                 {pages[p].title}
               </Link>
             ))}

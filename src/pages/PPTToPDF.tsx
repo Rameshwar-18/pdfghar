@@ -3,7 +3,7 @@ import ConversionTool from "./ConversionTool";
 const PPTToPDF = () => {
   return (
     <ConversionTool
-      title="POWERPOINT to PDF"
+      title="PowerPoint to PDF"
       description="Convert PowerPoint presentations to PDF"
       inputFormat=".ppt,.pptx"
       outputFormat="PDF"

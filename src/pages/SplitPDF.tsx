@@ -1,10 +1,12 @@
+import { UploadBox } from "@/components/UploadBox";
+import { CurrentToolIcon } from "@/components/ToolIcon";
 import {startTool} from "@/lib/toolEvents";
 import {ToolGuide} from "@/components/ToolGuide";
 import { useTransfer } from "@/hooks/useTransfer";
 import { useState, useEffect } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
-import { Upload, Scissors, Plus, Trash2, X, File as FileIcon, Loader2 } from "lucide-react";
+import { Scissors, Plus, Trash2, X, Loader2 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
@@ -122,7 +124,7 @@ const SplitPDF = () => {
       {isDragActive && (
         <div className="fixed inset-0 z-40 bg-primary/5 border-4 border-dashed border-primary flex items-center justify-center">
           <div className="bg-card rounded-2xl p-10 shadow-2xl text-center">
-            <Upload className="h-16 w-16 text-primary mx-auto mb-4 animate-bounce" />
+            <CurrentToolIcon size={64} className="mx-auto mb-4" />
             <p className="text-2xl font-bold text-primary">Drop your PDF here</p>
           </div>
         </div>
@@ -130,29 +132,16 @@ const SplitPDF = () => {
 
       <input aria-label="Choose input file" {...getInputProps()} />
 
-      <main className="flex-1 flex flex-col items-center justify-center px-4">
+      <main id="content" className={file ? "flex-1 flex flex-col items-center justify-center px-4" : "upload-area"}>
         {!file ? (
-          <div className="w-full max-w-2xl text-center py-8 md:py-24">
-            <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              Split PDF
-            </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">Split a PDF document into multiple files</p>
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-4 py-8 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
-              <div className="flex flex-col items-center gap-4">
-                <Upload className="h-6 w-6 text-muted-foreground" />
-                <button
-                  type="button"
-                  onClick={open}
-                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-4 sm:px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
-                >
-                  Select PDF files
-                </button>
-                <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground text-xs mt-1">Max file size: {serverLimit.label} per file</p>
-                <p className="text-xs text-muted-foreground max-w-sm">Temporary files are deleted after transfer. Abandoned files are cleaned up after one minute.</p>
-              </div>
-            </div>
-          </div>
+          <UploadBox
+            title="Split PDF"
+            description="Split a PDF document into multiple files"
+            buttonLabel="Select PDF file"
+            limit={serverLimit}
+            onChoose={open}
+            dragging={isDragActive}
+          />
         ) : (
           <div className="w-full max-w-5xl py-8 md:py-12">
             {/* Range label */}
@@ -214,7 +203,7 @@ const SplitPDF = () => {
 
                 {/* File info */}
                 <div className="flex items-center gap-3 mt-4 px-1">
-                  <FileIcon className="h-4 w-4 text-muted-foreground" />
+                  <CurrentToolIcon size={28} />
                   <span className="text-sm text-muted-foreground truncate">{file.name}</span>
                   <span className="text-xs text-muted-foreground">({pageCount} pages)</span>
                   <button

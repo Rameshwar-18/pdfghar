@@ -1,0 +1,82 @@
+/* Shared tool icons. Each layer scales with the overall icon size. */
+.tool-icon {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+.tool-icon-sheet,
+.tool-icon-badge {
+  position: absolute;
+  width: .66em;
+  height: .66em;
+  border-radius: .13em;
+}
+
+.tool-icon-sheet {
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  border: max(1.5px, .05em) solid;
+  background-color: white;
+}
+
+.tool-icon-sheet::before {
+  content: "";
+  width: .32em;
+  height: max(1.5px, .05em);
+  border-radius: 1em;
+  background: currentColor;
+  box-shadow: 0 -.13em, 0 .13em;
+}
+
+.tool-icon-badge {
+  bottom: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  background: currentColor;
+}
+
+.tool-icon-badge > span {
+  color: white;
+  font-size: .4em;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.tool-icon-badge > svg {
+  width: .4em;
+  height: .4em;
+  color: white;
+}
+
+.tool-icon-badge .lucide-mountain {
+  fill: currentColor;
+  stroke-width: 1;
+}
+
+.tool-icon:not([data-from-pdf]) .tool-icon-badge,
+.tool-icon[data-from-pdf] .tool-icon-sheet {
+  z-index: 1;
+  box-shadow: 0 0 0 max(1px, .04em) var(--tool-surface, white);
+}
+
+.tool-icon[data-from-pdf] .tool-icon-sheet {
+  inset: auto auto 0 0;
+}
+
+.tool-icon[data-from-pdf] .tool-icon-badge {
+  inset: 0 0 auto auto;
+}
+
+.tool-icon[data-from-pdf] .tool-icon-badge > * {
+  position: absolute;
+  top: 34%;
+  left: 66%;
+  transform: translate(-50%, -50%) scale(.85);
+}

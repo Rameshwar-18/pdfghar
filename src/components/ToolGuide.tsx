@@ -1,88 +1,106 @@
+import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { guides } from "@/guides";
+import {
+  ChevronDown, Files, Lightbulb, LockKeyhole, Rocket, Trophy, Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { tools } from "@/catalog";
+import { ToolIcon } from "./ToolIcon";
 
-// Share the heading row so both columns start together even when a title wraps.
-const guidePanel =
-  "grid min-w-0 gap-y-3 rounded-xl border bg-background p-5 md:row-span-2 md:grid-rows-subgrid";
+type Feature = [icon: LucideIcon, heading: string, body: ReactNode];
+type Question = [question: string, answer: ReactNode];
+
+const downloadQuestion: Question = [
+  "Where can I find my download?",
+  "Open the downloads list in your browser, or look in the Downloads folder in your device’s file manager. If you chose a different folder when saving, check there.",
+];
+
+function toolFeatures(id: string): Feature[] {
+  const tool = tools[id];
+  const processing = id === "compress-pdf"
+    ? "Choose a KB target to process the PDF on your device. The preset compression levels send the PDF to our server."
+    : tool.local
+      ? "Your browser processes the file on this device. Keep this tab open until the download finishes."
+      : "PDF Ghar sends your file to its conversion server over HTTPS. Keep your internet connection active until the download finishes.";
+
+  return [
+    [Trophy, tool.name, tool.description],
+    [Rocket, "When to use it", tool.example],
+    [LockKeyhole, "Where processing happens", processing],
+    [Lightbulb, "A tip for better results", tool.tip],
+    [Files, "Supported files", <>Choose a file in {tool.format.replace(", ", " or ")} format. The limit is {tool.local ? 50 : 25} MB per file. Keep the original until you’ve checked your download.</>],
+    [Wrench, "Related tools",
+      <nav className="guide-links" aria-label="Related tools">
+        {tool.related.map((slug) => (
+          <Link className="action-button" key={slug} to={"/" + slug}>
+            <ToolIcon id={slug} size={20} color="currentColor" />
+            {tools[slug].name}
+          </Link>
+        ))}
+      </nav>],
+  ];
+}
+
+function toolQuestions(id: string): Question[] {
+  const tool = tools[id];
+  const cleanup = tool.local
+    ? "Your file stays on this device. Close the tab to release the working copy. The file you downloaded stays on your device."
+    : (id === "compress-pdf" ? "KB mode runs on your device. For preset levels, the server" : "The server") +
+      " deletes temporary files after transfer. A cleanup task removes abandoned results after one minute. PDF Ghar does not save your documents in its database.";
+
+  return [
+    [tool.question, tool.answer],
+    [`Is ${tool.name} free to use?`, "Yes. You can select your file, process it and download the result without a subscription or an account."],
+    [`Can I use ${tool.name} on my phone?`, "Yes. Open this page in your mobile browser and select the file from your device. Keep the tab open until the download finishes."],
+    downloadQuestion,
+    ["What happens to my files?", cleanup],
+  ];
+}
 
 export function ToolGuide() {
-  const key = useLocation().pathname.toLowerCase().split("/")[1],
-    t = tools[key];
-  if (!t) return null;
+  const id = useLocation().pathname.toLowerCase().split("/")[1];
+  const tool = tools[id];
+  if (!tool) return null;
+
+  const { labels, steps } = tool;
+  const features = toolFeatures(id);
+  const questions = toolQuestions(id);
+
   return (
-    <section lang="en" className="border-t bg-muted/30 text-left">
-      <div className="max-w-4xl mx-auto px-5 py-12 space-y-8 leading-7">
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className={guidePanel}>
-            <h2 className="text-xl font-bold">How to use {t.name}</h2>
-            <ol className="list-decimal pl-5 space-y-2 marker:text-primary">
-              {t.steps.map((s) => (
-                <li key={s}>{s}</li>
-              ))}
-            </ol>
-          </div>
-          <aside className={guidePanel}>
-            <h2 className="text-xl font-bold">
-              {t.format} · Up to {t.local ? 50 : 25} MB per file
-            </h2>
-            <div className="space-y-2">
-              <p>{t.description}</p>
-              <p className="text-muted-foreground">{t.example}</p>
+    <div className="page-guide" key={id}>
+      <div className="guide-panel">
+        <section className="guide-steps" aria-labelledby="steps-title">
+          <h2 id="steps-title">How to {tool.action}</h2>
+          <ol>
+            {steps.map((text, index) => (
+              <li key={labels[index]}>
+                <span aria-hidden="true">{index + 1}</span>
+                <h3>{labels[index]}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        <section className="guide-features" aria-label={tool.name + " details"}>
+          {features.map(([Icon, title, body]) => (
+            <div key={title}>
+              <h2><Icon aria-hidden="true" strokeWidth={1.65} />{title}</h2>
+              <div>{body}</div>
             </div>
-          </aside>
-        </div>
-        <div>
-          <h2 className="text-xl font-bold mb-3">Frequently asked questions</h2>
-          <details className="border-b py-3">
-            <summary className="font-medium cursor-pointer">
-              {t.question}
-            </summary>
-            <p className="mt-2">{t.answer}</p>
-          </details>
-          <details className="border-b py-3">
-            <summary className="font-medium cursor-pointer">
-              What happens to my files?
-            </summary>
-            <p className="mt-2">
-              {t.local
-                ? "Your browser processes the file on this device. Close the tab to release the working copy. Downloads stay on your device."
-                : (key === "compress-pdf"
-                    ? "KB mode runs on your device. For the other levels, "
-                    : "For this conversion, ") +
-                  "the server deletes temporary files after transfer, with a one-minute cleanup fallback for abandoned results. Documents are never stored in the database."}
-            </p>
-          </details>
-        </div>
-        <nav className="space-y-3">
-          <h2 className="text-xl font-bold">Related tools and guides</h2>
-          <div className="flex flex-wrap gap-3">
-            {t.related.map((id) => (
-              <Link
-                className="bg-background border rounded-full px-4 py-1 text-primary hover:underline"
-                to={"/" + id}
-                key={id}
-              >
-                {tools[id].name}
-              </Link>
-            ))}
-          </div>
-          {Object.entries(guides)
-            .filter(([, g]) => g.tools.includes(key))
-            .map(([id, g]) => (
-              <Link
-                className="block text-primary underline"
-                key={id}
-                to={"/blog/" + id}
-              >
-                {g.title}
-              </Link>
-            ))}
-          <Link className="inline-block text-primary" to="/blog">
-            All guides →
-          </Link>
-        </nav>
+          ))}
+        </section>
       </div>
-    </section>
+
+      <section className="guide-faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">{tool.name} FAQs</h2>
+        {questions.map(([question, answer]) => (
+          <details key={question} name="guide-faq">
+            <summary>{question}<ChevronDown aria-hidden="true" strokeWidth={1.6} /></summary>
+            <p>{answer}</p>
+          </details>
+        ))}
+      </section>
+    </div>
   );
 }

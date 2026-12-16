@@ -110,7 +110,7 @@ try {
   await page.goto("/hi", { waitUntil: "commit" });
   await page.waitForURL(baseURL + "/");
   await open("/pdf-to-word?lang=hi");
-  await button("Select PDF files").waitFor();
+  await button("Select PDF file").waitFor();
   assert.equal(await page.locator("h1").innerText(), "PDF to Word");
   assert.equal(await page.locator("html").getAttribute("lang"), "en");
   await open("/contact");
