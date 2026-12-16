@@ -128,6 +128,11 @@ try {
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Retry' }).click(),
   ]);
+  const events = await page.evaluate(() =>
+    window.dataLayer.filter(e => e.event === 'pdfghar_conversion'));
+  assert.deepEqual(events, ['start', 'success', 'start', 'cancelled', 'start', 'success'].map(outcome => ({
+    event: 'pdfghar_conversion', tool: 'compress-pdf', mode: 'server', outcome,
+  })));
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

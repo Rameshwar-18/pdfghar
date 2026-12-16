@@ -43,6 +43,17 @@ try {
   for (const w of [410, 420, 430])
     pdf.addPage([w, 510]).drawText("Sample TEST", { size: 44, x: 20, y: 250 });
   const data = Buffer.from(await pdf.save());
+  async function checkEvents(id) {
+    await page.waitForFunction(() =>
+      window.dataLayer.some(e => e.outcome === "success"),
+    );
+    const events = await page.evaluate(() =>
+      window.dataLayer.filter(e => e.event === "pdfghar_conversion"),
+    );
+    assert.deepEqual(events, ["start", "success"].map(outcome => ({
+      event: "pdfghar_conversion", tool: id, mode: "browser", outcome,
+    })));
+  }
   async function run(
     id,
     buffer = data,
@@ -81,6 +92,7 @@ try {
     const dl = await result;
     if (!dl)
       throw Error((await page.locator("body").innerText()).slice(0, 510));
+    await checkEvents(id);
     return readFile(await dl.path());
   }
   const protectedFile = await run("protect-pdf", data, [
@@ -103,6 +115,7 @@ try {
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Unlock PDF", exact: true }).click(),
   ]);
+  await checkEvents("unlock-pdf");
   assert.equal(
     (
       await PDFDocument.load(await readFile(await unlocked.path()))

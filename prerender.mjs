@@ -48,7 +48,11 @@ for (const path of [...Object.keys(pages), "/admin", "/404"]) {
       (file) => '<link rel="modulepreload" crossorigin href="/' + file + '">',
     )
     .join("\n");
+  const hero = path === "/"
+    ? '<link rel="preload" as="image" href="/pdf-tools-illustration.webp" fetchpriority="high">'
+    : "";
   const html = fillSeoTemplate(template, meta)
+    .replace("</title>", "</title>" + hero)
     .replace("</head>", preload + "\n</head>")
     .replace(
       '<div id="root"></div>',

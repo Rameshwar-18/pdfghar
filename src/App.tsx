@@ -30,11 +30,31 @@ import { guides } from "./guides";
 import { extraTools } from "./extraTools";
 const Guides = lazy(() => import("./pages/Guides"));
 const LocalTool = lazy(() => import("./pages/LocalTool"));
-const Toaster = lazy(() =>
-  import("@/components/ui/toaster").then(({ Toaster }) => ({
-    default: Toaster,
-  })),
-);
+// A slow or interrupted notification chunk must not take down the tool
+// after a download. Keep the message and a dismiss control available.
+function FallbackNotification() {
+  const { toasts, dismiss } = useToast();
+  return (
+    <>
+      {toasts.map(({ id, title, description, open }) => open && (
+        <div key={id} role="status" className="fixed bottom-4 right-4 z-[100] max-w-[90vw] break-words rounded-lg border bg-background p-4 shadow-lg">
+          <strong>{title}</strong>
+          <div>{description}</div>
+          <button type="button" className="mt-2 underline" onClick={() => dismiss(id)}>Dismiss</button>
+        </div>
+      ))}
+    </>
+  );
+}
+
+const Toaster = lazy(async () => {
+  try {
+    const { Toaster } = await import("@/components/ui/toaster");
+    return { default: Toaster };
+  } catch {
+    return { default: FallbackNotification };
+  }
+});
 
 function Notifications() {
   const { toasts } = useToast();

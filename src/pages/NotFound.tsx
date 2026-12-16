@@ -9,7 +9,7 @@ const NotFound = () => {
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <div className="flex-1 flex items-center justify-center py-20">
+      <main id="content" className="flex-1 flex items-center justify-center py-20">
         <div className="text-center space-y-4">
           <div className="text-8xl font-extrabold text-primary/20">404</div>
           <h1 className="text-2xl font-bold">Page not found</h1>
@@ -24,7 +24,7 @@ const NotFound = () => {
             Back to Home
           </Link>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

@@ -5,15 +5,23 @@ const baseURL = "http://127.0.0.1:4173";
 const icon = await fetch(baseURL + "/icon.png");
 assert.equal(icon.status, 200);
 assert.match(icon.headers.get("content-type"), /^image\/png/);
-const { width, height } = await sharp(Buffer.from(await icon.arrayBuffer())).metadata();
+const iconBytes = Buffer.from(await icon.arrayBuffer());
+const { width, height } = await sharp(iconBytes).metadata();
 assert.equal(width, 192);
 assert.equal(height, width);
+const png = await fetch(baseURL + "/favicon.png");
+assert.deepEqual(Buffer.from(await png.arrayBuffer()), iconBytes);
+const ico = Buffer.from(await (await fetch(baseURL + "/favicon.ico")).arrayBuffer());
+assert.equal(ico.readUInt16LE(2), 1);
+assert.equal(ico.readUInt32LE(14), iconBytes.length);
+assert.deepEqual(ico.subarray(ico.readUInt32LE(18)), iconBytes);
 const xml = await (await fetch(baseURL + "/sitemap.xml")).text();
 const urls = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
 assert.ok(urls.length >= 34);
 assert.ok(!urls.includes("https://pdfghar.in/hi"));
 const titles = new Set(),
   descriptions = new Set();
+const links = new Map();
 for (const url of urls) {
   const path = new URL(url).pathname;
   const html = await (await fetch(baseURL + path)).text();
@@ -33,11 +41,18 @@ for (const url of urls) {
     assert.match(html, /<footer\b[\s\S]*?href="\/blog"/, path);
     assert.ok(html.includes('id="faq-title"'), path);
   }
-  for (const [, href] of html.matchAll(/href="(\/[^"]*)"/g)) {
-    if (!href.includes("."))
-      assert.ok(urls.includes("https://pdfghar.in" + href.split("?")[0]), href);
+  links.set(url, []);
+  for (const [, href] of html.matchAll(/<a\b[^>]*\shref="(\/[^"]*)"/g)) {
+    const target = "https://pdfghar.in" + new URL(href, url).pathname;
+    assert.ok(urls.includes(target), href);
+    links.get(url).push(target);
   }
 }
+const reached = new Set(["https://pdfghar.in/"]);
+for (const url of reached) {
+  for (const target of links.get(url)) reached.add(target);
+}
+assert.deepEqual(urls.filter(url => !reached.has(url)), [], "Unlinked pages");
 assert.equal(titles.size, urls.length);
 assert.equal(descriptions.size, urls.length);
 console.log(urls.length, "unique static pages");
@@ -51,6 +66,15 @@ try {
   await page.route("**/*", (r) =>
     r.request().url().startsWith(baseURL) ? r.continue() : r.abort(),
   );
+  for (const path of ["/", "/pdf-to-word", "/blog/compress-pdf-200kb"]) {
+    const alias = (path === "/" ? "/index" : path) + ".html";
+    await page.goto(alias + "?utm_source=test#content");
+    await page.locator("html[data-ready]").waitFor();
+    assert.equal(page.url(), baseURL + path + "?utm_source=test#content");
+    assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), "https://pdfghar.in" + path);
+    assert.equal(await page.locator('meta[name="robots"]').getAttribute("content"), "index, follow");
+    assert.ok(titles.has((await page.title()).replaceAll("&", "&amp;")));
+  }
   await page.addInitScript(() => {
     window.shifts = 0;
     new PerformanceObserver((l) =>

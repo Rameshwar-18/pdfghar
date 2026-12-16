@@ -47,7 +47,9 @@ export default defineConfig(({ mode }) => {
       apply:"serve",
       configureServer(server){
         server.middlewares.use((req,_res,next)=>{
-          if(req.url?.startsWith("/local/")||req.url==="/icon.png") req.url="/node_modules/.pdfghar"+req.url;
+          if (req.url?.startsWith("/local/") || /^\/(?:icon\.png|favicon\.(?:png|ico))(?:\?|$)/.test(req.url ?? "")) {
+            req.url = "/node_modules/.pdfghar" + req.url;
+          }
           next()
         })
       }

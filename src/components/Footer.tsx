@@ -7,6 +7,8 @@ const groups = [
       ["Compress Image", "/compress-image"],
       ["Passport Photo Maker", "/passport-photo"],
       ["Signature Resizer", "/resize-signature"],
+      ["HTML to PDF", "/html-to-pdf"],
+      ["PDF to PDF/A", "/pdf-to-pdfa"],
     ],
   },
   {
