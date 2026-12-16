@@ -10,6 +10,8 @@ from pathlib import Path
 
 STATE = Path("/var/lib/pdfghar-watch/state.json")
 WORKERS = ("libreoffice-api", "python-api")
+# Keep recovered incidents visible for the hourly GitHub check plus its grace period.
+RECOVERY_MINUTES = 65
 
 
 def docker(*args):
@@ -27,8 +29,8 @@ def check():
     print(saved["summary"])
     if saved["alerts"]:
         sys.exit(", ".join(saved["alerts"]))
-    if time.time() - saved.get("incident", 0) < 2100:
-        sys.exit("Recovered within 35 minutes: " + ", ".join(saved["last_alerts"]))
+    if time.time() - saved.get("incident", 0) < RECOVERY_MINUTES * 60:
+        sys.exit(f"Recovered within {RECOVERY_MINUTES} minutes: " + ", ".join(saved["last_alerts"]))
 
 
 def limits(previous, usage):

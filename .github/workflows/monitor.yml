@@ -1,8 +1,7 @@
 name: PDF Ghar availability and resource alerts
 on:
   schedule:
-    # Separate hourly triggers, thirty minutes apart, away from the hour.
-    - cron: '23 * * * *'
+    # Once per hour at :53 UTC (:23 IST), away from the top of the hour.
     - cron: '53 * * * *'
   workflow_dispatch:
   # A push is independent of the scheduler. Only main may use production SSH.
@@ -41,8 +40,9 @@ jobs:
           fi
           gap=$(( $(date +%s) - previous ))
           echo "Previous monitor started $((gap / 60)) minutes ago." >> "$GITHUB_STEP_SUMMARY"
-          if (( gap > 35 * 60 )); then
-            echo "::warning::Monitor interval exceeded 35 minutes ($((gap / 60)) minutes)"
+          # Allow five minutes for GitHub scheduling delays.
+          if (( gap > 65 * 60 )); then
+            echo "::warning::Monitor interval exceeded 65 minutes ($((gap / 60)) minutes)"
           fi
       - name: Check website and conversion API from outside the server
         run: |
