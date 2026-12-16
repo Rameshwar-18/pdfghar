@@ -1,3 +1,4 @@
+import { UploadBox, UploadPrivacyNotice } from "@/components/UploadBox";
 import { PageOrder } from "@/components/PageOrder";
 import { startTool } from "@/lib/toolEvents";
 import { useEffect, useState } from "react";
@@ -10,7 +11,7 @@ import { downloadFile } from "@/lib/conversionUtils";
 import { bytes, resize } from "@/lib/size";
 import { protect, recognise, editPages } from "@/lib/localPdf";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
-import { Upload } from "lucide-react";
+import { ToolIcon } from "@/components/ToolIcon";
 
 export default function LocalTool({ id }: { id: string }) {
   const t = tools[id],
@@ -47,7 +48,7 @@ export default function LocalTool({ id }: { id: string }) {
     (organize
       ? Array.from({ length: pageCount }, (_, i) => i + 1).join(",")
       : "");
-  const { getInputProps, getRootProps, open } = useDropzone({
+  const { getInputProps, getRootProps, isDragActive, open } = useDropzone({
     ...browserLimit.options,
     multiple: false,
     noClick: true,
@@ -103,12 +104,34 @@ export default function LocalTool({ id }: { id: string }) {
       setBusy(false);
     }
   }
+  if (!file) {
+    return (
+      <>
+        <Header />
+        <main id="content" className="upload-area">
+          <div {...getRootProps()}>
+            <input aria-label="Choose input file" {...getInputProps()} />
+            <UploadBox
+              title={t.name}
+              description={t.description}
+              buttonLabel={image ? "Choose image" : "Choose PDF file"}
+              limit={browserLimit}
+              onChoose={open}
+              dragging={isDragActive}
+            />
+          </div>
+        </main>
+        <ToolGuide />
+      </>
+    );
+  }
+
   const field =
     "w-full block border bg-white rounded-lg px-3 py-2 mt-1 text-base";
   return (
     <>
       <Header />
-      <main className="max-w-2xl mx-auto text-center py-12 px-4 sm:py-20">
+      <main id="content" className="max-w-2xl mx-auto text-center py-12 px-4 sm:py-20">
         <h1 className="font-bold text-3xl sm:text-4xl">{t.name}</h1>
         <p className="mt-4 mb-8 text-muted-foreground">
           {t.description}
@@ -125,23 +148,19 @@ export default function LocalTool({ id }: { id: string }) {
             aria-label="Choose input file"
             {...getInputProps()}
           />
-          <Upload className="mx-auto mb-4 text-muted-foreground" />
+          <ToolIcon id={id} size={56} className="mx-auto mb-4" />
           <button
             type="button"
             onClick={open}
             disabled={busy}
             className="px-8 py-3 bg-primary text-white rounded-lg font-semibold"
           >
-            {file
-                ? "Replace file"
-                : "Choose " + t.format}
+            Replace file
           </button>
           <p className="text-sm mt-4 text-muted-foreground">
             Max file size: 50 MB per file
           </p>
-          <p className="text-sm text-muted-foreground">
-            Processed on this device
-          </p>
+          <UploadPrivacyNotice local />
           {file && (
             <fieldset
               disabled={busy}

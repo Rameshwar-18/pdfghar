@@ -1,9 +1,11 @@
+import { UploadBox } from "@/components/UploadBox";
+import { CurrentToolIcon } from "@/components/ToolIcon";
 import {startTool} from "@/lib/toolEvents";
 import {ToolGuide} from "@/components/ToolGuide";
 import { useState } from "react";
 import { Header } from "@/components/Header";
 import { ConversionLoadingOverlay } from "@/components/ConversionLoadingOverlay";
-import { Upload, RotateCw, RotateCcw, Download, X, File as FileIcon, Loader2 } from "lucide-react";
+import { RotateCw, RotateCcw, Download, X, Loader2 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { useToast } from "@/hooks/use-toast";
 import { usePdfPreview } from "@/hooks/usePdfPreview";
@@ -59,7 +61,7 @@ const RotatePDF = () => {
       {isDragActive && (
         <div className="fixed inset-0 z-40 bg-primary/5 border-4 border-dashed border-primary flex items-center justify-center">
           <div className="bg-card rounded-2xl p-10 shadow-2xl text-center">
-            <Upload className="h-16 w-16 text-primary mx-auto mb-4 animate-bounce" />
+            <CurrentToolIcon size={64} className="mx-auto mb-4" />
             <p className="text-2xl font-bold text-primary">Drop your PDF here</p>
           </div>
         </div>
@@ -68,28 +70,16 @@ const RotatePDF = () => {
       <input aria-label="Choose input file" {...getInputProps()} />
       {previewError && <p className="text-center text-destructive p-3" role="alert">{previewError}</p>}
 
-      <main className="flex-1 flex flex-col items-center justify-center px-4">
+      <main id="content" className={file ? "flex-1 flex flex-col items-center justify-center px-4" : "upload-area"}>
         {!file ? (
-          <div className="w-full max-w-2xl text-center py-16 md:py-24">
-            <h1 className="text-3xl sm:text-4xl md:text-[42px] font-bold text-foreground leading-tight mb-4">
-              Rotate PDF
-            </h1>
-            <p className="text-muted-foreground text-base md:text-lg mb-10 max-w-lg mx-auto">Rotate PDF pages clockwise or counter-clockwise</p>
-            <div className="border border-dashed border-gray-300 dark:border-gray-600 rounded-3xl px-8 py-12 sm:px-16 sm:py-14 hover:border-primary/40 transition-all max-w-xl mx-auto">
-              <div className="flex flex-col items-center gap-4">
-                <Upload className="h-6 w-6 text-muted-foreground" />
-                <button
-                  type="button"
-                  onClick={open}
-                  className="inline-flex items-center justify-center w-full sm:w-auto sm:min-w-[360px] px-12 py-4 rounded-lg bg-primary text-white font-semibold text-base hover:bg-[hsl(217,91%,44%)] transition-all shadow-lg shadow-primary/20 active:scale-[0.98]"
-                >
-                  Select PDF files
-                </button>
-                <p className="text-muted-foreground text-sm">or drop PDFs here</p>
-                <p className="text-muted-foreground text-xs mt-1">Max file size: {browserLimit.label} per file</p>
-              </div>
-            </div>
-          </div>
+          <UploadBox
+            title="Rotate PDF"
+            description="Rotate PDF pages clockwise or counter-clockwise"
+            buttonLabel="Select PDF file"
+            limit={browserLimit}
+            onChoose={open}
+            dragging={isDragActive}
+          />
         ) : (
           <div className="w-full max-w-4xl py-10 md:py-16">
             <div className="flex flex-col lg:flex-row gap-8">
@@ -104,7 +94,7 @@ const RotatePDF = () => {
                       {thumbnail ? (
                         <img src={thumbnail} alt="PDF preview" className="w-full h-full object-contain" />
                       ) : (
-                        previewError ? <FileIcon className="h-8 w-8" /> : <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                        previewError ? <CurrentToolIcon size={32} /> : <Loader2 className="h-8 w-8 animate-spin text-primary" />
                       )}
                     </div>
                   </div>
@@ -113,7 +103,7 @@ const RotatePDF = () => {
 
                 {/* File info bar */}
                 <div className="flex items-center gap-3 mt-4 px-1">
-                  <FileIcon className="h-4 w-4 text-muted-foreground" />
+                  <CurrentToolIcon size={28} />
                   <span className="text-sm text-muted-foreground">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
                   <button
                     type="button"

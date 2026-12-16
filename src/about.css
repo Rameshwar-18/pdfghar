@@ -1,0 +1,132 @@
+.about-page {
+  --about-space: clamp(2.5rem, 5vw, 5rem);
+  font-size: clamp(1rem, 1.15vw, 1.125rem);
+  line-height: 1.6;
+  color: #464959;
+  text-wrap: pretty;
+}
+
+.about-page :is(h1, h2, h3) {
+  color: #28293e;
+  font-weight: 750;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.about-page h2 { font-size: clamp(1.625rem, 2.6vw, 2.375rem); }
+.about-page h3 { font-size: clamp(1.1875rem, 1.45vw, 1.375rem); }
+
+.about-intro {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 4%;
+  padding-block: clamp(2rem, 3vw, 3.5rem) var(--about-space);
+}
+
+.about-intro h1 {
+  font-size: clamp(2.125rem, 4.6vw, 4.25rem);
+  color: #39394f;
+  letter-spacing: -.02em;
+}
+
+.about-intro h1 span { color: #377ff5; }
+.about-intro h1 .about-period { color: #ffb643; }
+.about-intro p { max-width: 32rem; margin-top: 1rem; }
+.about-intro h1 + p { font-size: 1.2em; color: #303447; line-height: 1.45; }
+.about-intro img { width: 100%; height: auto; }
+
+.about-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem 1.5rem;
+  margin-top: 1.625rem;
+}
+
+.about-actions .action-button {
+  gap: .5rem;
+  padding: .75rem 1.25rem;
+  font-size: 1rem;
+}
+
+.about-link {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  font-size: 1rem;
+  color: hsl(var(--primary));
+  font-weight: 700;
+}
+
+.about-link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+
+.about-benefits {
+  background: var(--panel-blue);
+  --tool-surface: var(--panel-blue);
+  border-radius: 1.25rem;
+  padding: clamp(2rem, 3.5vw, 3.25rem) clamp(1.25rem, 3vw, 3rem);
+}
+
+.about-benefits h2 { text-align: center; }
+.about-benefit-list {
+  --column-space: clamp(1.25rem, 2.4vw, 2.5rem);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: var(--column-space);
+  margin-top: clamp(1.875rem, 3vw, 3rem);
+}
+
+.about-benefit-list article {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  align-items: start;
+}
+
+.about-benefit-list article + article {
+  border-left: 1px solid #c9dcfa;
+  padding-left: var(--column-space);
+}
+
+.about-benefit-list h3 { margin: 1.125rem 0 .625rem; }
+
+.about-privacy {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: var(--about-space);
+  padding: var(--about-space) clamp(1.25rem, 3vw, 3rem);
+}
+
+.about-privacy svg { color: hsl(var(--primary)); }
+.about-privacy h2 { margin-top: .875rem; }
+.about-privacy h3 { display: flex; align-items: center; gap: .75rem; }
+.about-privacy p + h3 { margin-top: 1.75rem; }
+.about-privacy p { margin-top: .75rem; }
+.about-privacy .about-link { margin-top: .75rem; }
+
+@media (max-width: 50rem) {
+  .about-intro, .about-privacy { grid-template-columns: 1fr; }
+  .about-intro { text-align: center; gap: 1.5rem; }
+  .about-intro p { margin-inline: auto; }
+  .about-intro img { width: min(100%, 24rem); justify-self: center; }
+  .about-actions { justify-content: center; gap: .25rem 1rem; }
+  .about-benefit-list { display: block; }
+  .about-benefit-list article { display: block; }
+  .about-benefit-list article + article {
+    margin-top: 1.5rem;
+    border-left: none;
+    padding-left: 0;
+    border-top: 1px solid #c9dcfa;
+    padding-top: 1.5rem;
+  }
+  .about-privacy { gap: 1.75rem; padding-inline: .5rem; }
+}
+
+@media (max-width: 22rem) {
+  .about-actions .action-button { padding-inline: .75rem; }
+}

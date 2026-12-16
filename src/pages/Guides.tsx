@@ -1,3 +1,4 @@
+import { ToolIcon } from "@/components/ToolIcon";
 import { Link } from "react-router-dom";
 import { Header } from "@/components/Header";
 import { guides } from "@/guides";
@@ -38,8 +39,8 @@ export default function Guides({ slug }: { slug?: string }) {
   return (
     <>
       <Header />
-      <main className="max-w-3xl px-5 py-12 mx-auto space-y-8">
-        <Link className="text-primary" to={article ? "/blog" : "/"}>
+      <main id="content" className="max-w-3xl px-5 py-12 mx-auto space-y-8">
+        <Link className="action-button" to={article ? "/blog" : "/"}>
           ← {article ? "All guides" : "All tools"}
         </Link>
         <h1 className="font-bold text-3xl sm:text-4xl">
@@ -58,7 +59,8 @@ export default function Guides({ slug }: { slug?: string }) {
             ))}
             <nav className="flex gap-4 flex-wrap">
               {article.tools.map((id) => (
-                <Link key={id} className="text-primary underline" to={"/" + id}>
+                <Link key={id} className="inline-flex items-center gap-2 text-primary underline" to={"/" + id}>
+                  <ToolIcon id={id} size={26} />
                   {tools[id].name}
                 </Link>
               ))}

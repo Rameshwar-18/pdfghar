@@ -1,10 +1,16 @@
-type Tool = {
+type Instructions = {
+  action: string;
+  steps: [string, string, string];
+  labels: [string, string, string];
+  tip: string;
+};
+
+type Tool = Instructions & {
   name: string;
   title: string;
   description: string;
   format: string;
   local: boolean;
-  steps: string[];
   example: string;
   question: string;
   answer: string;
@@ -16,7 +22,7 @@ function tool(
   description: string,
   format: string,
   local: boolean,
-  steps: string[],
+  instructions: Instructions,
   example: string,
   question: string,
   answer: string,
@@ -28,7 +34,7 @@ function tool(
     description,
     format,
     local,
-    steps,
+    ...instructions,
     example,
     question,
     answer,
@@ -43,11 +49,16 @@ export const tools: Record<string, Tool> = {
     "Rotate sideways documents individually and merge PDFs in the right order. Adjust each file by 90, 180 or 270 degrees on your device.",
     "PDF",
     true,
-    [
-      "Choose at least two PDFs.",
-      "Use the arrows to reorder files and choose a rotation for each one.",
-      "Save the combined PDF and check each section.",
-    ],
+    {
+      action: "Rotate and Merge PDF Files",
+      labels: ["Choose your PDFs", "Arrange and rotate", "Save the PDF"],
+      steps: [
+        "Select two or more PDFs, including any scans that need a different orientation.",
+        "Use the arrows to reorder files and choose a rotation for each one.",
+        "Download the merged PDF and check that each section starts the right way up.",
+      ],
+      tip: "Check the first and last page of each file. The rotation you choose applies to every page in that file.",
+    },
     "Combine an upright certificate and a sideways scan without rotating the certificate.",
     "Can I rotate a single page?",
     "Each setting affects all pages in one file. Split a mixed scan into sections first if only some pages need rotating.",
@@ -62,11 +73,16 @@ export const tools: Record<string, Tool> = {
     "Combine two or more PDFs in your browser. Choose the file order and download a single PDF without a watermark.",
     "PDF",
     true,
-    [
-      "Select at least two PDFs.",
-      "Check the file order. Select again in the desired order if needed.",
-      "Merge and check the first page of each section.",
-    ],
+    {
+      action: "Merge PDF Files",
+      labels: ["Choose your PDFs", "Check the order", "Merge and download"],
+      steps: [
+        "Select the PDFs you want to combine. You’ll need at least two files.",
+        "Check the file order. Select again in the desired order if needed.",
+        "Merge the files and open the download to check the first page of each section.",
+      ],
+      tip: "If each PDF has its own page numbers, check the page count in the merged copy before printing a range.",
+    },
     "Put a cover letter before your résumé when a recruiter accepts one attachment.",
     "Does merging shrink my files?",
     "Usually the result is close to their combined size. Compress the finished copy if it exceeds the upload limit.",
@@ -83,11 +99,16 @@ export const tools: Record<string, Tool> = {
     "Extract pages from a PDF online. Choose the page ranges you need and save them together or as separate files.",
     "PDF",
     false,
-    [
-      "Select a PDF and check its page count.",
-      "Choose a range using the preview positions.",
-      "Split the file and check the downloaded pages.",
-    ],
+    {
+      action: "Split a PDF",
+      labels: ["Select a PDF", "Choose your pages", "Download the pages"],
+      steps: [
+        "Upload the PDF and use the preview to find the pages you want to keep.",
+        "Set the first and last page of each range, or split the PDF into individual pages.",
+        "Download the result and check that each section starts and ends where you expected.",
+      ],
+      tip: "For several extracts, give each download a name that describes its contents so you can tell the sections apart.",
+    },
     "Extract just the semester results from a longer university record.",
     "Why do my page numbers differ?",
     "The cover counts as page one even if the printed numbering starts later. Count from the first preview.",
@@ -100,11 +121,16 @@ export const tools: Record<string, Tool> = {
     "Choose a compression level or try a target size in KB for a scanned PDF. Check the final size before uploading to a portal.",
     "PDF",
     false,
-    [
-      "Select a PDF. Keep an original copy.",
-      "Choose a level for general use or a KB target for scans.",
-      "Download and zoom in on names, stamps and small print.",
-    ],
+    {
+      action: "Compress a PDF",
+      labels: ["Choose a PDF", "Set the file size", "Check the download"],
+      steps: [
+        "Select the PDF you want to make smaller. Keep the original for comparison.",
+        "Choose a compression level or enter a target size in KB for a scanned document.",
+        "Compare the file sizes and zoom in on small print, names and stamps in the new PDF.",
+      ],
+      tip: "If you need to keep searchable text, try a compression level first. KB mode turns pages into images when it reduces the file.",
+    },
     "For a 200 KB application limit, try 195 KB to leave a little space.",
     "Can every PDF reach 100 KB?",
     "No. Target mode can reduce detail and flatten text, links and forms. If the target is too small, remove unnecessary pages or choose a higher limit.",
@@ -117,11 +143,16 @@ export const tools: Record<string, Tool> = {
     "Convert selectable PDF text to an editable DOCX file for free. Scans may remain images. Check tables and formatting after conversion.",
     "PDF",
     false,
-    [
-      "Select your PDF.",
-      "Convert to DOCX and open it in Word or Writer.",
-      "Check paragraph breaks and tables before editing.",
-    ],
+    {
+      action: "Convert PDF to Word",
+      labels: ["Upload a PDF", "Convert to Word", "Review the document"],
+      steps: [
+        "Choose a PDF from your device or drop it into the upload area above.",
+        "Start the conversion to create an editable Word document in DOCX format.",
+        "Open the download in Word or Writer and check paragraph breaks and tables.",
+      ],
+      tip: "Try selecting a sentence in the PDF. If only the whole page is selectable, use OCR to get the text from the scan.",
+    },
     "Update your phone number in a résumé when you only have a PDF copy.",
     "Why can’t I edit the scan?",
     "A scan can be a picture of text. Use OCR to recover the words, then paste them into your document.",
@@ -134,11 +165,16 @@ export const tools: Record<string, Tool> = {
     "Turn Word files into PDFs for applications and printing. Upload a DOC or DOCX file and check the page layout before sharing.",
     "DOC, DOCX",
     false,
-    [
-      "Save edits and accept or reject tracked changes.",
-      "Select the Word document and convert to PDF.",
-      "Compare page breaks with the original.",
-    ],
+    {
+      action: "Convert Word to PDF",
+      labels: ["Prepare your document", "Convert to PDF", "Check the layout"],
+      steps: [
+        "Save the DOC or DOCX file after accepting or rejecting any tracked changes.",
+        "Select the saved Word file and start the conversion to PDF.",
+        "Open the PDF and compare the page breaks and spacing with your Word document.",
+      ],
+      tip: "Open the PDF at full page width. Check that headings stay with the paragraphs that follow and tables fit their pages.",
+    },
     "Send a one-page CV that keeps its spacing on another phone.",
     "Why did a line move?",
     "A missing font may be replaced during conversion. Try a common typeface and leave space near page breaks.",
@@ -151,11 +187,16 @@ export const tools: Record<string, Tool> = {
     "Extract tables and text from a searchable PDF into an XLSX workbook. Review columns and totals in Excel.",
     "PDF",
     false,
-    [
-      "Choose a PDF with selectable text.",
-      "Convert to XLSX and open the workbook.",
-      "Compare totals and identifiers with the PDF.",
-    ],
+    {
+      action: "Convert PDF to Excel",
+      labels: ["Upload a PDF", "Convert to Excel", "Check the data"],
+      steps: [
+        "Choose a PDF with tables or text you can select with your cursor.",
+        "Start the conversion and open the downloaded XLSX workbook in Excel.",
+        "Compare column headings, totals and identification numbers with the original PDF.",
+      ],
+      tip: "Look for account numbers and product codes that start with zero. Format them as text if you need to keep those zeros.",
+    },
     "Turn a printed fee table into a worksheet for comparing courses.",
     "Will I get the original formulas?",
     "PDF tables usually contain displayed values only. Recreate formulas and verify leading zeros.",
@@ -168,11 +209,16 @@ export const tools: Record<string, Tool> = {
     "Save a spreadsheet as a printable PDF. Convert XLS and XLSX workbooks for sharing without a spreadsheet app.",
     "XLS, XLSX",
     false,
-    [
-      "Set the print area in your spreadsheet.",
-      "Upload the saved workbook and convert it.",
-      "Check the last column on every page.",
-    ],
+    {
+      action: "Convert Excel to PDF",
+      labels: ["Set the print area", "Convert to PDF", "Review the pages"],
+      steps: [
+        "Choose the cells to print in Excel and save the XLS or XLSX workbook.",
+        "Upload the workbook and start the conversion to create a printable PDF.",
+        "Open the PDF and check that the last column fits on each page.",
+      ],
+      tip: "Use print preview to check the sheet before you upload it. Hide unused rows and columns to avoid extra pages.",
+    },
     "Share an attendance sheet with a class coordinator.",
     "Why is a column on another page?",
     "Set the sheet to fit one page wide or choose landscape orientation before exporting again.",
@@ -185,11 +231,16 @@ export const tools: Record<string, Tool> = {
     "Make a PPTX presentation from PDF pages. Each page becomes a slide image that preserves its visual layout.",
     "PDF",
     false,
-    [
-      "Select a PDF in presentation order.",
-      "Convert to PPTX.",
-      "Open the slides and add speaker notes.",
-    ],
+    {
+      action: "Convert PDF to PowerPoint",
+      labels: ["Upload a PDF", "Create the slides", "Review the deck"],
+      steps: [
+        "Select a PDF with the pages in the order you want to present them.",
+        "Convert the PDF to PPTX. Each page becomes a separate slide image.",
+        "Open the presentation in PowerPoint, check the slide order and add speaker notes.",
+      ],
+      tip: "Use slideshow view to check that small labels and charts are easy to read at presentation size.",
+    },
     "Present a project report when you no longer have the slide deck.",
     "Can I edit individual labels?",
     "Each page is a single image. Add new text boxes or recover text separately with OCR.",
@@ -202,11 +253,16 @@ export const tools: Record<string, Tool> = {
     "Create PDF handouts from PPT and PPTX slides for printing or sharing with classmates.",
     "PPT, PPTX",
     false,
-    [
-      "Save the presentation with all required slides.",
-      "Choose your file and convert to PDF.",
-      "Review diagrams and slide order.",
-    ],
+    {
+      action: "Convert PowerPoint to PDF",
+      labels: ["Prepare the slides", "Convert to PDF", "Review the handout"],
+      steps: [
+        "Save your presentation as a PPT or PPTX file with all the slides you want to share.",
+        "Upload the presentation and convert the slides to PDF pages.",
+        "Download the PDF and check diagrams, slide order and page breaks before printing.",
+      ],
+      tip: "If a slide uses animation to reveal a sequence, save each stage on its own slide so the printed handout tells the same story.",
+    },
     "Make lecture notes that open on a phone without PowerPoint.",
     "Are animations included?",
     "PDF pages are static. Put important animation stages on separate slides first.",
@@ -219,11 +275,16 @@ export const tools: Record<string, Tool> = {
     "Combine JPG photos into one PDF in your browser. Try a 200 KB target for a small scan and check the result for readability.",
     "JPG, JPEG",
     true,
-    [
-      "Select one or more JPG images in reading order.",
-      "Optionally enter a size goal for the whole PDF.",
-      "Convert and inspect all four corners of each page.",
-    ],
+    {
+      action: "Convert JPG to PDF",
+      labels: ["Choose your images", "Set a size limit", "Save the PDF"],
+      steps: [
+        "Select one or more JPG photos in the order you want them to appear.",
+        "If your form has a size limit, enter the maximum KB for the entire PDF.",
+        "Convert the images and open the PDF to check that all four corners of each photo are visible.",
+      ],
+      tip: "Rotate sideways photos and crop out the background before selecting your images. This gives the text more space on each page.",
+    },
     "Combine the front and back of a certificate into a single upload.",
     "Can I fit two photos under 200 KB?",
     "Often, if they are simple scans. A size goal reduces image detail. Try fewer pages if the result cannot fit.",
@@ -236,11 +297,16 @@ export const tools: Record<string, Tool> = {
     "Export one JPG per PDF page locally. Download a single image or a ZIP archive for a multi-page document.",
     "PDF",
     true,
-    [
-      "Select your PDF.",
-      "Convert to JPG.",
-      "Unzip multi-page results before choosing an image to share.",
-    ],
+    {
+      action: "Convert PDF to JPG",
+      labels: ["Choose a PDF", "Export the pages", "Save the images"],
+      steps: [
+        "Select a PDF from your device. Each page will become a separate image.",
+        "Start the conversion to save a JPG for one page or a ZIP file for several pages.",
+        "Open the JPG or unzip the archive to choose the page images you want to share.",
+      ],
+      tip: "If you only need one image from a long PDF, extract that page first with Split PDF.",
+    },
     "Save a single diagram from a one-page PDF as a photo.",
     "Can I select the text in a JPG?",
     "JPG stores pixels. Retain your PDF if you need its links or selectable text.",
@@ -253,11 +319,16 @@ export const tools: Record<string, Tool> = {
     "Turn a saved HTML file into a PDF for reference or printing. Use a self-contained document for the most consistent result.",
     "HTML",
     false,
-    [
-      "Save your page as an HTML file.",
-      "Choose the file and convert it.",
-      "Check images and page breaks in the PDF.",
-    ],
+    {
+      action: "Convert HTML to PDF",
+      labels: ["Save the page", "Upload the HTML", "Review the PDF"],
+      steps: [
+        "Save the web page as an HTML file on your device before you begin.",
+        "Select the saved file and start the conversion to create a PDF copy.",
+        "Open the downloaded PDF and check images, styles and page breaks.",
+      ],
+      tip: "Include the styles and images in the HTML file itself. Files saved in a separate folder on your computer may be missing from the PDF.",
+    },
     "Save a static event programme for offline reading.",
     "Can I paste a website address?",
     "This tool reads a file. Dynamic content and external styles may be missing.",
@@ -270,11 +341,16 @@ export const tools: Record<string, Tool> = {
     "Prepare a PDF/A copy for longer-term storage. Check the archive requirements and validate the converted file before submission.",
     "PDF",
     false,
-    [
-      "Select the final PDF.",
-      "Convert to PDF/A and save separately.",
-      "Validate against the profile required by your archive.",
-    ],
+    {
+      action: "Convert PDF to PDF/A",
+      labels: ["Upload a PDF", "Create a PDF/A copy", "Validate the file"],
+      steps: [
+        "Choose the final version of the PDF you want to prepare for an archive.",
+        "Convert the file to PDF/A and save the result separately from the original.",
+        "Validate the new copy against the PDF/A profile your archive requires.",
+      ],
+      tip: "Keep the original alongside the PDF/A copy. If the archive asks for a different profile, you can return to the source.",
+    },
     "Prepare a dissertation copy for a college repository.",
     "Does conversion guarantee acceptance?",
     "No. Repositories may require a particular PDF/A profile and additional metadata.",
@@ -287,11 +363,16 @@ export const tools: Record<string, Tool> = {
     "Add a text watermark in your browser. Adjust the position and opacity to keep the page readable.",
     "PDF",
     true,
-    [
-      "Choose a PDF and enter your label.",
-      "Adjust placement and opacity.",
-      "Save a copy and review the busiest page.",
-    ],
+    {
+      action: "Watermark a PDF",
+      labels: ["Add your text", "Set the position", "Save a copy"],
+      steps: [
+        "Select a PDF and type the label you want to appear on its pages.",
+        "Adjust the position and opacity so the label leaves the page easy to read.",
+        "Download the watermarked PDF and check the page with the most text or images.",
+      ],
+      tip: "Try a short label such as “Draft” and use a light opacity. Check that the watermark leaves tables and signatures readable.",
+    },
     "Mark a draft report before circulating it for feedback.",
     "Can a watermark hide personal details?",
     "No. Text underneath can still be readable or copied. Remove sensitive information in the source file.",
@@ -304,11 +385,16 @@ export const tools: Record<string, Tool> = {
     "Correct sideways scans by rotating PDF pages in your browser and saving the changed orientation.",
     "PDF",
     true,
-    [
-      "Select a sideways document.",
-      "Choose the rotation direction.",
-      "Save and reopen the PDF to check orientation.",
-    ],
+    {
+      action: "Rotate a PDF",
+      labels: ["Choose a PDF", "Set the rotation", "Save the PDF"],
+      steps: [
+        "Select the sideways PDF and check which direction the text faces.",
+        "Choose left or right to turn all pages by 90 degrees. Check the preview.",
+        "Download the rotated PDF and reopen it to make sure the pages are upright.",
+      ],
+      tip: "Each pass turns the pages by 90 degrees. For an upside-down scan, open the downloaded copy and rotate it a second time.",
+    },
     "Correct landscape class notes scanned on a portrait sheet.",
     "What if only one page is sideways?",
     "Split that page, rotate it and merge the pieces in order.",
@@ -321,11 +407,16 @@ export const tools: Record<string, Tool> = {
     "Use the correct password to save an unlocked image-only PDF on your device. No password or document upload is needed.",
     "PDF",
     true,
-    [
-      "Choose a document you are authorised to open.",
-      "Enter its password locally.",
-      "Save the unlocked copy in a private location.",
-    ],
+    {
+      action: "Unlock a PDF",
+      labels: ["Choose a PDF", "Enter the password", "Save the copy"],
+      steps: [
+        "Choose a document you are authorised to open.",
+        "Enter the correct password on your device to create an unlocked image-only copy.",
+        "Save the new PDF in a private folder and keep the protected original.",
+      ],
+      tip: "The new PDF contains page images. Keep the protected original if you need to fill out forms or select text later.",
+    },
     "Create a printable copy of a password-protected statement you own.",
     "Will the copy preserve signatures and links?",
     "No. Flattening removes interactive fields, selectable text and digital signature validity. Keep the original.",
@@ -339,11 +430,16 @@ export const tools: Record<string, Tool> = {
     "Reduce JPG or PNG photos to a smaller JPG for online forms. Set a KB limit and check the downloaded file size.",
     "JPG, PNG",
     true,
-    [
-      "Choose a photo.",
-      "Enter the largest allowed file size in KB.",
-      "Download and review the JPG.",
-    ],
+    {
+      action: "Compress an Image",
+      labels: ["Select a photo", "Set a size limit", "Save the image"],
+      steps: [
+        "Select a JPG or PNG photo that exceeds the upload limit on your form.",
+        "Enter the largest file size in KB that the form accepts, then compress the photo.",
+        "Download the JPG and check its file size and clarity before you upload it.",
+      ],
+      tip: "Check the smallest details at full size. If they look blurry, crop unused space from the original and try again.",
+    },
     "Try 48 KB for a form accepting a maximum of 50 KB.",
     "Will dimensions change?",
     "Yes, if adjusting JPEG quality alone cannot meet the target. Transparent areas become white.",
@@ -356,11 +452,16 @@ export const tools: Record<string, Tool> = {
     "Prepare a portrait as a JPG with a centred crop, custom pixel dimensions and a size limit. Check your application requirements first.",
     "JPG, PNG",
     true,
-    [
-      "Choose a well-lit portrait.",
-      "Set width and height in pixels and adjust the crop.",
-      "Check that the whole face fits before downloading.",
-    ],
+    {
+      action: "Make a Passport Photo",
+      labels: ["Choose a portrait", "Adjust the crop", "Save the photo"],
+      steps: [
+        "Choose a well-lit JPG or PNG portrait with your face clearly visible.",
+        "Set the width and height in pixels, adjust the crop and enter the size limit.",
+        "Check that your whole face fits inside the frame, then save the JPG.",
+      ],
+      tip: "Leave room above the head and keep both sides of the face visible. Compare the crop with the sample on your application form.",
+    },
     "A 413 by 531 pixel crop approximates 35 by 45 mm when printed at 300 pixels per inch.",
     "Is this valid for every application?",
     "Each authority sets its own rules. Check the background, expression, face size and required dimensions.",
@@ -373,11 +474,16 @@ export const tools: Record<string, Tool> = {
     "Fit a signature into a specified width, height and KB limit for a job or exam form. Save a JPG with white margins.",
     "JPG, PNG",
     true,
-    [
-      "Crop excess paper from the source photo.",
-      "Enter the required pixel dimensions and size limit.",
-      "Check for faint strokes in the downloaded JPG.",
-    ],
+    {
+      action: "Resize a Signature",
+      labels: ["Prepare the image", "Set the dimensions", "Save the signature"],
+      steps: [
+        "Crop excess paper from your photo and select the signature image.",
+        "Enter the width, height and maximum file size shown on the application form.",
+        "Download the JPG and make sure the edges and faint strokes are still visible.",
+      ],
+      tip: "Photograph dark ink on white paper in even light. Shadows can make the edges of the paper visible in the finished JPG.",
+    },
     "For a form requesting 140 by 60 pixels, enter 140 for width and 60 for height.",
     "Will the signature stretch?",
     "The image keeps its proportions. White margins fill any unused space.",
@@ -390,11 +496,16 @@ export const tools: Record<string, Tool> = {
     "Remove blank pages or duplicates from a PDF by page number. Download a separate copy in your browser.",
     "PDF",
     true,
-    [
-      "Open the file and count pages from one.",
-      "Enter the unwanted page numbers separated by commas.",
-      "Save and verify that at least one page remains.",
-    ],
+    {
+      action: "Remove Pages From a PDF",
+      labels: ["Choose a PDF", "List the pages", "Save the PDF"],
+      steps: [
+        "Open the PDF and count from the first page, including any cover sheet.",
+        "Enter the unwanted page numbers separated by commas.",
+        "Keep at least one page. Download the copy and check that only the intended pages were removed.",
+      ],
+      tip: "Use the page positions in the PDF viewer, counting the cover as page one. Printed page numbers may start later.",
+    },
     "Type 2,4 to drop two blank backs from a scan.",
     "Is this a redaction tool?",
     "No. Use a dedicated redaction process for confidential information.",
@@ -408,11 +519,16 @@ export const tools: Record<string, Tool> = {
     "Drag PDF pages, use the arrow buttons or type a new reading order. Keep every page once and download the reordered PDF.",
     "PDF",
     true,
-    [
-      "Select your PDF.",
-      "Drag the cards, use the arrows or type the new order.",
-      "Save and check the first and last page.",
-    ],
+    {
+      action: "Reorder PDF Pages",
+      labels: ["Choose a PDF", "Arrange the pages", "Save the new order"],
+      steps: [
+        "Select the PDF and wait for the page previews to appear.",
+        "Drag the cards, use the arrows or type the new order.",
+        "Save the reordered PDF and check the first and last page of each section.",
+      ],
+      tip: "For a long document, write down the page order first. Include each original page number exactly once.",
+    },
     "Type 3,1,2 to move a cover sheet from the end to the front.",
     "Can I skip a page?",
     "The organizer keeps all pages. Use Remove PDF Pages first to discard extras.",
@@ -425,11 +541,16 @@ export const tools: Record<string, Tool> = {
     "Stamp sequential page numbers at the bottom of a PDF. Set the first number and save in your browser.",
     "PDF",
     true,
-    [
-      "Choose your PDF.",
-      "Set a starting number.",
-      "Download and check the bottom margin.",
-    ],
+    {
+      action: "Add Page Numbers to a PDF",
+      labels: ["Choose a PDF", "Set the first number", "Check the footer"],
+      steps: [
+        "Choose the document you want to number and check the bottom margins.",
+        "Enter the number that should appear on the first page. The rest follow in sequence.",
+        "Open the download and check that the new page numbers are visible at the bottom.",
+      ],
+      tip: "Look for captions and existing numbers near the bottom edge. A new number may overlap them on some pages.",
+    },
     "Start at 11 when a second section follows ten pages of notes.",
     "Will this replace old numbering?",
     "It adds text. Check for existing footers and leave enough room.",
@@ -442,11 +563,16 @@ export const tools: Record<string, Tool> = {
     "Set a password to open a PDF. Encrypt a copy on your device without sending the password or file to a server.",
     "PDF",
     true,
-    [
-      "Choose a PDF that opens without a password.",
-      "Enter and confirm a unique passphrase.",
-      "Test the saved copy before sharing.",
-    ],
+    {
+      action: "Password Protect a PDF",
+      labels: ["Select a PDF", "Set a password", "Test the copy"],
+      steps: [
+        "Choose a PDF that opens without a password.",
+        "Enter a unique password and type it again to confirm it.",
+        "Save the protected PDF and make sure the password opens it before you share it.",
+      ],
+      tip: "Open the download in a new tab and try the password. If you share the file, send the password through a separate channel.",
+    },
     "Protect a private report before sending a copy to a reviewer.",
     "Can PDF Ghar recover my password?",
     "No. Keep the original and save your password separately.",
@@ -459,11 +585,16 @@ export const tools: Record<string, Tool> = {
     "Recognise printed English words on scanned PDF pages in your browser and download a plain text file.",
     "PDF",
     true,
-    [
-      "Select a clear upright scan.",
-      "Start recognition and keep this tab open.",
-      "Compare the text file with the original.",
-    ],
+    {
+      action: "Extract Text From a Scanned PDF",
+      labels: ["Select your scan", "Recognize the text", "Review the text"],
+      steps: [
+        "Choose a clear, upright PDF scan of a page with printed English text.",
+        "Start recognition and keep this tab open while your browser reads the pages.",
+        "Open the downloaded text file and compare names and numbers with the scan.",
+      ],
+      tip: "Compare dates, names and reference numbers with the scan. Similar characters such as O and 0 can be hard to distinguish.",
+    },
     "Recover a paragraph from a photocopied reading list.",
     "Will OCR keep the layout?",
     "Plain text loses columns and images. Proofread names, dates and numbers carefully.",

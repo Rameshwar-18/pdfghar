@@ -1,104 +1,69 @@
-import {
-  Menu, X, ChevronDown, AlertTriangle,
-  FileText, FileImage, Image, FileType, Lock, Shrink,
-  RotateCw, Droplets, Merge, Scissors, Globe, FileCheck
-} from "lucide-react";
+import { AlertTriangle, BookOpen, ChevronDown, LayoutGrid, X } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import type { LucideIcon } from "lucide-react";
-import {extraTools} from "@/extraTools";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { tools } from "@/catalog";
+import { ToolIcon } from "./ToolIcon";
 
-interface ToolItem {
-  title: string;
-  to: string;
-  icon: LucideIcon;
-  color: string;
-}
+const shortcuts = ["merge-pdf", "split-pdf", "compress-pdf"] as const;
 
-const organizeTools: ToolItem[] = [
-  { title: "Merge PDF", to: "/merge-pdf", icon: Merge, color: "#4caf50" },
-  { title: "Split PDF", to: "/split-pdf", icon: Scissors, color: "#7c4dff" },
-  { title: "Rotate and Merge PDF", to: "/rotate-and-merge-pdf", icon: RotateCw, color:"#0369a1" },
-  { title: "Rotate PDF", to: "/rotate-pdf", icon: RotateCw, color: "#26a69a" },
-  { title: "Compress PDF", to: "/compress-pdf", icon: Shrink, color: "#29b6f6" },
-];
-
-const convertFromTools: ToolItem[] = [
-  { title: "PDF to Word", to: "/pdf-to-word", icon: FileText, color: "#2196f3" },
-  { title: "PDF to Excel", to: "/pdf-to-excel", icon: FileType, color: "#4caf50" },
-  { title: "PDF to PPT", to: "/pdf-to-ppt", icon: FileType, color: "#ff7043" },
-  { title: "PDF to JPG", to: "/pdf-to-jpg", icon: FileImage, color: "#ffa726" },
-  { title: "PDF to PDF/A", to: "/pdf-to-pdfa", icon: FileCheck, color: "#26c6da" },
-];
-
-const convertToTools: ToolItem[] = [
-  { title: "Word to PDF", to: "/word-to-pdf", icon: FileText, color: "#2196f3" },
-  { title: "Excel to PDF", to: "/excel-to-pdf", icon: FileType, color: "#4caf50" },
-  { title: "PPT to PDF", to: "/ppt-to-pdf", icon: FileType, color: "#ff7043" },
-  { title: "JPG to PDF", to: "/jpg-to-pdf", icon: Image, color: "#ffa726" },
-  { title: "HTML to PDF", to: "/html-to-pdf", icon: Globe, color: "#ec407a" },
-];
-
-const moreTools: ToolItem[] = [
-  ...extraTools,
-  { title: "Unlock PDF", to: "/unlock-pdf", icon: Lock, color: "#ffa726" },
-  { title: "Watermark PDF", to: "/watermark-pdf", icon: Droplets, color: "#ab47bc" },
-];
-
-const mobileGroups = [
-  ["Organize", organizeTools],
-  ["Convert from PDF", convertFromTools],
-  ["Convert to PDF", convertToTools],
-  ["More tools", moreTools],
+const conversionGroups = [
+  ["Convert to PDF", ["word-to-pdf", "excel-to-pdf", "ppt-to-pdf", "jpg-to-pdf", "html-to-pdf"]],
+  ["Convert from PDF", ["pdf-to-word", "pdf-to-excel", "pdf-to-ppt", "pdf-to-jpg", "pdf-to-pdfa"]],
 ] as const;
 
-const navLinks = [
-  { label: "MERGE PDF", to: "/merge-pdf" },
-  { label: "SPLIT PDF", to: "/split-pdf" },
-  { label: "COMPRESS PDF", to: "/compress-pdf" },
-];
+const allGroups = [
+  ["Organize", ["merge-pdf", "split-pdf", "compress-pdf", "rotate-pdf", "rotate-and-merge-pdf",
+    "organize-pdf", "remove-pdf-pages", "number-pdf-pages"]],
+  ...conversionGroups,
+  ["More tools", ["protect-pdf", "unlock-pdf", "watermark-pdf", "ocr-pdf", "compress-image",
+    "passport-photo", "resize-signature"]],
+] as const;
 
-const ToolLink = ({ tool, isActive, onNavigate }: { tool: ToolItem; isActive: boolean; onNavigate?: () => void }) => {
-  const Icon = tool.icon;
+type Menu = "all" | "convert";
+
+function ToolGroups({ groups, onNavigate }: {
+  groups: ReadonlyArray<readonly [string, readonly string[]]>;
+  onNavigate: () => void;
+}) {
+  const { pathname } = useLocation();
   return (
-    <Link
-      to={tool.to}
-      onClick={onNavigate}
-      className={`flex items-center gap-2.5 px-2 py-1.5 rounded-md transition-smooth hover:bg-muted/60 ${isActive ? "bg-primary/5" : ""}`}
-    >
-      <div
-        className="w-6 h-6 rounded flex items-center justify-center shrink-0"
-        style={{ backgroundColor: tool.color, color: "white" }}
-      >
-        <Icon className="h-3.5 w-3.5" />
-      </div>
-      <span className="text-sm text-foreground">{tool.title}</span>
-    </Link>
+    <div className="header-groups">
+      {groups.map(([label, ids]) => (
+        <section key={label}>
+          <h2>{label}</h2>
+          {ids.map(id => (
+            <Link
+              key={id}
+              to={"/" + id}
+              onClick={onNavigate}
+              aria-current={pathname === "/" + id ? "page" : undefined}
+            >
+              <ToolIcon id={id} size={26} />
+              {tools[id].name}
+            </Link>
+          ))}
+        </section>
+      ))}
+    </div>
   );
-};
+}
 
 export const Header = () => {
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [menuPrepared, setMenuPrepared] = useState(false);
-  useEffect(() => {
-    // Build the link list off the tap path when the mobile browser is idle.
-    if (!window.matchMedia("(max-width: 1279px)").matches || !window.requestIdleCallback) return;
-    const task = window.requestIdleCallback(() => setMenuPrepared(true));
-    return () => window.cancelIdleCallback(task);
-  }, []);
-  const [isConvertOpen, setIsConvertOpen] = useState(false);
-  const [isAllToolsOpen, setIsAllToolsOpen] = useState(false);
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const nav = useRef<HTMLElement>(null);
+  const allTrigger = useRef<HTMLButtonElement>(null);
+  const convertTrigger = useRef<HTMLButtonElement>(null);
+  const location = useLocation();
+  const onConversionPage = location.pathname === "/" || conversionGroups.some(
+    ([, ids]) => ids.some(id => location.pathname === "/" + id)
+  );
+  const closeMenus = () => setMenu(null);
   const [isReportIssueOpen, setIsReportIssueOpen] = useState(false);
   const [issueMessage, setIssueMessage] = useState('');
   const [issueEmail, setIssueEmail] = useState('');
   const [issueImage, setIssueImage] = useState<File | null>(null);
   const [isSubmittingIssue, setIsSubmittingIssue] = useState(false);
   const [showIssueThanks, setShowIssueThanks] = useState(false);
-  const convertRef = useRef<HTMLDivElement>(null);
-  const convertMenuRef = useRef<HTMLDivElement>(null);
-  const allToolsRef = useRef<HTMLDivElement>(null);
-  const allToolsMenuRef = useRef<HTMLDivElement>(null);
-  const location = useLocation();
 
   useEffect(() => {
     document.documentElement.classList.remove('dark');
@@ -108,32 +73,36 @@ export const Header = () => {
   }, []);
 
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      const insideConvert = convertRef.current?.contains(target) || convertMenuRef.current?.contains(target);
-      const insideAllTools = allToolsRef.current?.contains(target) || allToolsMenuRef.current?.contains(target);
-      if (!insideConvert) setIsConvertOpen(false);
-      if (!insideAllTools) setIsAllToolsOpen(false);
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
-
-  useEffect(() => {
-    setIsMobileMenuOpen(false);
-    setIsConvertOpen(false);
-    setIsAllToolsOpen(false);
+    setMenu(null);
   }, [location.pathname]);
 
-  const closeAllMenus = useCallback(() => {
-    setIsConvertOpen(false);
-    setIsAllToolsOpen(false);
-    setIsMobileMenuOpen(false);
-  }, []);
-
-  const isActivePath = (path: string) => location.pathname === path;
+  useEffect(() => {
+    if (!menu) return;
+    const closeOutside = (event: Event) => {
+      if (!nav.current?.contains(event.target as Node)) setMenu(null);
+    };
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMenu(null);
+      const trigger = menu === "all" ? allTrigger : convertTrigger;
+      trigger.current?.focus();
+    };
+    const desktop = window.matchMedia("(min-width: 64rem)");
+    const handleResize = () => setMenu(null);
+    desktop.addEventListener("change", handleResize);
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      desktop.removeEventListener("change", handleResize);
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [menu]);
 
   const openReportIssueModal = useCallback(() => {
+    setMenu(null);
     setIssueMessage('');
     setIssueEmail('');
     setIssueImage(null);
@@ -141,16 +110,10 @@ export const Header = () => {
   }, []);
 
   const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{
-    const close=(event:KeyboardEvent)=>{
-      if(event.key==="Escape"){
-        setIsConvertOpen(false);setIsAllToolsOpen(false);setIsMobileMenuOpen(false);
-      }
-    };
-    window.addEventListener("pdfghar:contact",openReportIssueModal);
-    document.addEventListener("keydown",close);
-    return ()=>{window.removeEventListener("pdfghar:contact",openReportIssueModal);document.removeEventListener("keydown",close)};
-  },[openReportIssueModal]);
+  useEffect(() => {
+    window.addEventListener("pdfghar:contact", openReportIssueModal);
+    return () => window.removeEventListener("pdfghar:contact", openReportIssueModal);
+  }, [openReportIssueModal]);
   useEffect(()=>{ if(isReportIssueOpen) dialog.current?.showModal() },[isReportIssueOpen]);
   const submitIssue = async () => {
     const message = issueMessage.trim();
@@ -214,218 +177,95 @@ export const Header = () => {
     }
   };
 
-  const mobileLinks = useMemo(() => menuPrepared ? (
-    <div className="container mx-auto px-4 py-4 space-y-4">
-      {/* Quick nav */}
-      <div className="flex flex-wrap gap-2">
-        {navLinks.map((link) => (
-          <Link
-            key={link.to}
-            to={link.to}
-            onClick={closeAllMenus}
-            className={`inline-flex items-center px-3 py-1.5 rounded text-xs font-bold tracking-wide ${
-              location.pathname === link.to ? "text-primary" : "text-muted-foreground"
-            }`}
-          >
-            {link.label}
-          </Link>
-        ))}
-      </div>
-
-      <div className="border-t" />
-
-      {/* All tools by category */}
-      <div className="grid grid-cols-2 gap-x-4 gap-y-5">
-        {mobileGroups.map(([label, items]) => (
-          <section key={label}>
-            <h2 className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-1">{label}</h2>
-            {items.map(({ to, title, color }) => (
-              <Link
-                key={to}
-                to={to}
-                onClick={closeAllMenus}
-                aria-current={location.pathname === to ? "page" : undefined}
-                className="flex min-h-11 items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-muted aria-[current=page]:bg-primary/5"
-              >
-                <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
-                {title}
-              </Link>
-            ))}
-          </section>
-        ))}
-        <div className="col-span-2">
-          <div className="mt-4 pt-3 border-t space-y-2">
-            <button
-              onClick={() => { closeAllMenus(); openReportIssueModal(); }}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-md bg-primary text-white text-sm font-medium hover:opacity-90 transition-smooth"
-            >
-              <AlertTriangle className="h-4 w-4" />
-              Report Issue
-            </button>
-          </div>
-        </div>
-      </div>
+  const actions = (
+    <div className="header-actions">
+      <Link className="action-button" to="/blog" onClick={closeMenus}>
+        <BookOpen size={15} aria-hidden="true" /> Guidelines
+      </Link>
+      <button className="action-button" type="button" onClick={openReportIssueModal} aria-haspopup="dialog">
+        <AlertTriangle size={15} aria-hidden="true" /> Report Issue
+      </button>
     </div>
-  ) : null, [menuPrepared, location.pathname, closeAllMenus, openReportIssueModal]);
+  );
 
   return (
-    <header className="border-b bg-background sticky top-0 z-50">
-      <div className="container mx-auto px-4">
-        <div className="flex items-center justify-between h-[60px]">
-          <a className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-background focus:p-3" href="#content" onClick={e=>{e.preventDefault();const main=document.querySelector("main");if(main){main.tabIndex=-1;main.focus();main.scrollIntoView()}}}>Skip to content</a>
-          {/* Logo */}
-          <Link to="/" onClick={() => { closeAllMenus(); window.scrollTo(0, 0); }} className="flex items-center gap-2 shrink-0">
-            <img
-              src={import.meta.env.DEV?"/brand-logo.png":"/brand.webp"} width="516" height="120"
-              alt="Pdf Ghar Logo"
-              className="h-8 sm:h-10 w-auto object-contain"
-            />
-          </Link>
+    <header className="site-header">
+      <div className="header-row">
+        <a
+          className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-background focus:p-3"
+          href="#content"
+          onClick={event => {
+            event.preventDefault();
+            const main = document.querySelector("main");
+            if (main) {
+              main.tabIndex = -1;
+              main.focus();
+              main.scrollIntoView();
+            }
+          }}
+        >
+          Skip to content
+        </a>
+        <Link to="/" className="header-brand" onClick={() => { closeMenus(); window.scrollTo(0, 0); }}>
+          <img
+            src={import.meta.env.DEV ? "/brand-logo.png" : "/brand.webp"}
+            width="516"
+            height="120"
+            alt="PDF Ghar"
+            className="h-8 w-auto object-contain sm:h-10"
+          />
+        </Link>
 
-          {/* Desktop Nav */}
-          <nav className="hidden xl:flex items-center gap-2">
-            {navLinks.map((link) => (
+        <nav className="header-nav" aria-label="Main navigation" ref={nav}>
+          <button
+            ref={allTrigger}
+            type="button"
+            className="header-all"
+            aria-expanded={menu === "all"}
+            aria-controls={menu === "all" ? "all-tools-menu" : undefined}
+            onClick={() => setMenu(menu === "all" ? null : "all")}
+          >
+            {menu === "all" ? <X size={16} aria-hidden="true" /> : <LayoutGrid size={14} aria-hidden="true" />}
+            All Tools
+          </button>
+          {menu === "all" && (
+            <div id="all-tools-menu" className="header-dropdown">
+              {actions}
+              <ToolGroups groups={allGroups} onNavigate={closeMenus} />
+            </div>
+          )}
+          <div className="header-shortcuts">
+            {shortcuts.map(id => (
               <Link
-                key={link.to}
-                to={link.to}
-                className={`px-3 py-2 text-sm font-bold tracking-wide transition-smooth ${
-                  isActivePath(link.to) ? "text-primary" : "text-muted-foreground hover:text-foreground"
-                }`}
+                key={id}
+                to={"/" + id}
+                onClick={closeMenus}
+                aria-current={location.pathname === "/" + id ? "page" : undefined}
               >
-                {link.label}
+                {tools[id].name}
               </Link>
             ))}
-
-            {/* CONVERT PDF dropdown */}
-            <div ref={convertRef} className="relative">
+            <div className="header-convert">
               <button
-                aria-expanded={isConvertOpen} onClick={() => { setIsConvertOpen(!isConvertOpen); setIsAllToolsOpen(false); }}
-                className={`flex items-center gap-1.5 px-3 py-2 text-sm font-bold tracking-wide transition-smooth ${
-                  [...convertToTools, ...convertFromTools].some(t => isActivePath(t.to)) ? "text-primary" : "text-muted-foreground hover:text-foreground"
-                }`}
+                type="button"
+                ref={convertTrigger}
+                className={onConversionPage ? "current-tool" : undefined}
+                aria-expanded={menu === "convert"}
+                aria-controls={menu === "convert" ? "convert-menu" : undefined}
+                onClick={() => setMenu(menu === "convert" ? null : "convert")}
               >
-                CONVERT PDF
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isConvertOpen ? 'rotate-180' : ''}`} />
+                Convert PDF <ChevronDown size={15} aria-hidden="true" />
               </button>
-            </div>
-
-            {/* ALL PDF TOOLS mega menu */}
-            <div ref={allToolsRef} className="relative">
-              <button
-                aria-expanded={isAllToolsOpen} onClick={() => { setIsAllToolsOpen(!isAllToolsOpen); setIsConvertOpen(false); }}
-                className="flex items-center gap-1.5 px-3 py-2 text-sm font-bold tracking-wide text-muted-foreground hover:text-foreground transition-smooth"
-              >
-                ALL PDF TOOLS
-                <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isAllToolsOpen ? 'rotate-180' : ''}`} />
-              </button>
-            </div>
-          </nav>
-
-          {/* Right side */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={openReportIssueModal}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 transition-smooth"
-            >
-              <AlertTriangle className="h-3.5 w-3.5" />
-              Report Issue
-            </button>
-
-            <button
-              onClick={() => { setMenuPrepared(true); setIsMobileMenuOpen(!isMobileMenuOpen); }}
-              className="xl:hidden p-3 rounded-lg hover:bg-muted/60 transition-colors touch-manipulation"
-              aria-expanded={isMobileMenuOpen} aria-label="Toggle menu"
-            >
-              {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* CONVERT PDF — small floating box */}
-      {isConvertOpen && (
-        <div ref={convertMenuRef} className="hidden xl:block absolute z-50 animate-float-in" style={{ top: 60, left: '50%', transform: 'translateX(-50%)' }}>
-          <div className="bg-background border rounded-lg shadow-xl p-5 mt-1">
-            <div className="flex gap-10">
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Convert to PDF</p>
-                <div className="space-y-0.5">
-                  {convertToTools.map((tool) => (
-                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
-                  ))}
+              {menu === "convert" && (
+                <div id="convert-menu" className="header-dropdown">
+                  <ToolGroups groups={conversionGroups} onNavigate={closeMenus} />
                 </div>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Convert from PDF</p>
-                <div className="space-y-0.5">
-                  {convertFromTools.map((tool) => (
-                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
-                  ))}
-                </div>
-              </div>
+              )}
             </div>
           </div>
-        </div>
-      )}
-
-      {/* ALL PDF TOOLS — Full-width mega menu */}
-      {isAllToolsOpen && (
-        <div ref={allToolsMenuRef} className="hidden xl:block absolute left-0 right-0 top-[60px] bg-background border-t shadow-2xl z-50 animate-float-in max-h-[80vh] overflow-auto">
-          <div className="container mx-auto px-6 py-6">
-            <div className="grid grid-cols-4 gap-8">
-              {/* Organize */}
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Organize</p>
-                <div className="space-y-0.5">
-                  {organizeTools.map((tool) => (
-                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
-                  ))}
-                </div>
-              </div>
-
-              {/* Convert from PDF */}
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Convert from PDF</p>
-                <div className="space-y-0.5">
-                  {convertFromTools.map((tool) => (
-                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
-                  ))}
-                </div>
-              </div>
-
-              {/* Convert to PDF */}
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Convert to PDF</p>
-                <div className="space-y-0.5">
-                  {convertToTools.map((tool) => (
-                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
-                  ))}
-                </div>
-              </div>
-
-              {/* More */}
-              <div>
-                <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-3">Security</p>
-                <div className="space-y-0.5">
-                  {moreTools.map((tool) => (
-                    <ToolLink key={tool.to} tool={tool} isActive={isActivePath(tool.to)} onNavigate={closeAllMenus} />
-                  ))}
-                </div>
-              </div>
-
-            </div>
-          </div>
-        </div>
-      )}
-
-      {mobileLinks && (
-        <nav
-          aria-label="Mobile tools"
-          className={`xl:hidden absolute inset-x-0 top-full bg-background border-t shadow-lg max-h-[calc(100dvh-61px)] overflow-y-auto overscroll-contain ${isMobileMenuOpen ? "visible" : "invisible pointer-events-none"}`}
-        >
-          {mobileLinks}
         </nav>
-      )}
+        {actions}
+      </div>
 
       {isReportIssueOpen && (
         <dialog ref={dialog} className="mx-auto my-auto max-w-[95vw] rounded-xl backdrop:bg-black/40" aria-labelledby="report-title" onCancel={e=>{if(isSubmittingIssue)e.preventDefault();else setIsReportIssueOpen(false)}}>

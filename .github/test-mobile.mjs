@@ -83,21 +83,20 @@ try {
     await page.waitForSelector("html[data-ready]", { timeout: 15000 });
     await page.waitForTimeout(550);
     assert.equal(await page.locator("#root").getAttribute("data-path"), path);
-    const menu = page.getByRole("button", { name: "Toggle menu" });
+    const menu = page.getByRole("button", { name: "All Tools", exact: true });
     const headingY = () => page.locator("h1").first().evaluate(e => e.getBoundingClientRect().top);
     const before = await headingY();
     await menu.tap();
-    await page.waitForSelector(
-      '[aria-label="Toggle menu"][aria-expanded=true]',
-      { timeout: 4000 },
-    );
+    const nav = page.locator("#all-tools-menu");
+    await nav.waitFor({ timeout: 4000 });
+    assert.equal(await menu.getAttribute("aria-expanded"), "true");
     await page.waitForTimeout(300);
-    const nav = page.getByRole("navigation", { name: "Mobile tools" });
     const links = await nav.locator("a").evaluateAll(nodes => nodes.map(a => a.pathname));
     assert.deepEqual(paths.filter(p => p !== "/" && !links.includes(p)), []);
     assert.equal(await headingY(), before, path);
     await menu.tap();
     await nav.waitFor({state:"hidden",timeout:4000});
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
     await page.waitForTimeout(250);
     const result = await page.evaluate(() => ({
       ...window.lab,

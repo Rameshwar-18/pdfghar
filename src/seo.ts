@@ -92,3 +92,10 @@ export function metadata(path: string) {
     json: JSON.stringify(schema).replace(/</g, "\\u003c"),
   };
 }
+
+export function fillSeoTemplate(html: string, meta: ReturnType<typeof metadata>) {
+  return html.replace(/__SEO_(\w+)__/g, (_, key: keyof typeof meta) => {
+    if (key === "json") return meta.json;
+    return meta[key].replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  });
+}

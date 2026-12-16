@@ -1,0 +1,170 @@
+.pdf-home {
+  --home-ink: #39394f;
+  --home-blue: #377ff5;
+  --home-muted: #596070;
+  color: var(--home-ink);
+}
+
+.home-width {
+  width: min(84%, 74rem);
+  margin-inline: auto;
+}
+
+/* Homepage introduction */
+.home-hero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  padding-block: clamp(1rem, 1.6vw, 1.75rem) clamp(3rem, 5.8vw, 5.5rem);
+}
+
+.home-hero img {
+  width: 100%;
+  height: auto;
+}
+
+.home-intro h1 {
+  font-size: clamp(2rem, 4.4vw, 4rem);
+  font-weight: 750;
+  letter-spacing: -.01em;
+  line-height: 1.12;
+  text-wrap: balance;
+}
+
+.home-intro h1 span { color: var(--home-blue); }
+.home-intro h1 .home-period { color: #ffb643; }
+
+.home-features {
+  display: grid;
+  gap: .75rem;
+  margin-top: 1.5rem;
+  max-width: 95%;
+  font-size: clamp(1rem, 1.28vw, 1.125rem);
+  font-weight: 700;
+  line-height: 1.45;
+  color: var(--home-ink);
+  text-align: left;
+  text-wrap: pretty;
+}
+
+.home-features li {
+  display: flex;
+  align-items: flex-start;
+  gap: .625rem;
+}
+
+.home-features strong {
+  font-weight: 750;
+  color: #c65100;
+}
+
+.home-features svg {
+  flex: none;
+  margin-top: calc(.725em - 10px);
+  color: white;
+  stroke-width: 2.5;
+}
+
+.home-features svg circle {
+  fill: #e66700;
+  stroke: #e66700;
+}
+
+/* Tool directory */
+.pdf-home #tools {
+  padding-bottom: 5rem;
+  scroll-margin-top: 6rem;
+}
+
+.pdf-home #tools-heading {
+  margin-bottom: clamp(1.5rem, 3.2vw, 3rem);
+  font-size: clamp(1.625rem, 2.78vw, 2.5rem);
+  font-weight: 750;
+  letter-spacing: -.01em;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.home-tools-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(1rem, 1.4vw, 1.25rem);
+}
+
+.home-tool {
+  display: flex;
+  gap: .875rem;
+  align-items: center;
+  border-radius: .625rem;
+  --tool-surface: color-mix(in srgb, currentColor 4%, white);
+  background-color: var(--tool-surface);
+  border: 1px solid color-mix(in srgb, currentColor 20%, white);
+  padding: 1.25rem 1rem;
+  transition: border-color .18s, background-color .18s;
+}
+
+.home-tool:hover,
+.home-tool:focus-visible {
+  border-color: currentColor;
+  --tool-surface: color-mix(in srgb, currentColor 8%, white);
+}
+
+.home-more-tools {
+  text-align: left;
+  color: hsl(var(--primary));
+}
+
+.home-tool h3,
+.home-more-tools strong {
+  display: block;
+  color: #28293e;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.home-tool p,
+.home-more-tools strong + span {
+  display: block;
+  text-wrap: pretty;
+  font-size: .9375rem;
+  line-height: 1.5;
+  margin-top: .25rem;
+  color: var(--home-muted);
+}
+
+@media (max-width: 78rem) {
+  .home-width { width: 92%; }
+  .home-tool { gap: .625rem; padding: 1.125rem .875rem; }
+}
+
+@media (max-width: 72rem) {
+  .home-tools-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-intro h1 { font-size: clamp(2rem, 4.7vw, 3.25rem); }
+}
+
+@media (max-width: 56rem) {
+  .home-tools-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 44rem) {
+  .home-width { width: calc(100% - 2.5rem); }
+  .home-hero { grid-template-columns: 1fr; gap: 1.25rem; padding-block: 2.5rem; }
+  .home-intro { text-align: center; }
+  .home-intro h1 { font-size: clamp(1.875rem, 8.75vw, 3rem); }
+  .home-features {
+    margin-inline: auto;
+    max-width: 21rem;
+    font-size: clamp(.9375rem, 4.5vw, 1rem);
+  }
+  .home-hero img { width: min(86%, 20rem); justify-self: center; }
+  .pdf-home #tools-heading { margin-bottom: 1rem; font-size: clamp(1.25rem, 5.6vw, 1.625rem); }
+  .home-tools-grid { gap: .75rem; }
+  .pdf-home #tools { padding-bottom: 3rem; }
+}
+
+@media (max-width: 36rem) {
+  .home-tools-grid { grid-template-columns: 1fr; }
+  .home-tool { gap: 1rem; padding: 1.125rem; }
+  .home-tool h3, .home-more-tools strong { font-size: 1rem; }
+}
