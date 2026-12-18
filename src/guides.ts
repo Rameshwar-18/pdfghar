@@ -2,6 +2,34 @@ export const guides: Record<
   string,
   { title: string; description: string; tools: string[]; sections: string[][] }
 > = {
+  "reduce-resume-pdf-size": {
+    title: "How to reduce resume PDF size and keep text searchable",
+    description:
+      "Fit your resume under a job portal’s file limit. Find out what makes the PDF large, shrink it and check that recruiters can still search your skills.",
+    tools: ["compress-pdf", "compress-image", "word-to-pdf"],
+    sections: [
+      [
+        "Check what a recruiter can find",
+        "Open your original PDF and search for a distinctive phrase from your work history, such as “inventory planning”. Copy a job title and its dates into a plain text editor. Keep that sample for comparison. If you can only select the whole page as a picture, go back to the editable resume and export a PDF directly. Compressing a screenshot will leave the words inside the image.",
+      ],
+      [
+        "Try one change before compressing the whole resume",
+        "Suppose your two-page resume is 870 KB and the application allows 500 KB. Make a copy of the source document, remove the headshot and export it again. If that test PDF weighs 210 KB, you have found a way to save 660 KB without cutting a single line of experience.",
+      ],
+      [
+        "Keep the photo if the application requires it",
+        "In that example, the 210 KB document leaves roughly 290 KB for the photo and any extra data the editor adds. Try Compress Image with a maximum JPG size of 150 KB. Replace the original picture in the source document with the smaller JPG. Export again or use Word to PDF for a DOCX file. Check the new PDF size because your editor may re-encode the picture.",
+      ],
+      [
+        "If you only have the PDF",
+        "For a PDF up to 25 MB, open Compress PDF and choose Recommended Compression. This option sends the file to the conversion server. Leave the maximum size field empty, even if the portal lists a matching limit. When KB mode shrinks a document, it turns each page into an image and removes selectable text and working links. A text-heavy resume may already be compact, so a compression level can return the original file unchanged.",
+      ],
+      [
+        "Test the file you plan to submit",
+        "Open the downloaded copy and check its size in file properties. Repeat the phrase search and compare the pasted job title and dates with your first sample. In a two-column layout, check that a skill from the sidebar has not slipped between the job title and the date. Test your portfolio link, then review the portal preview and correct any fields it filled in incorrectly.",
+      ],
+    ],
+  },
   "combine-pdf-tables-excel": {
     title: "How to combine tables from multiple PDFs in Excel",
     description:
