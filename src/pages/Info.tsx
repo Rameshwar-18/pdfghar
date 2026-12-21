@@ -14,7 +14,7 @@ const copy = {
     ],
     [
       "Usage and diagnostic data",
-      "The server records conversion statistics such as the tool, outcome, processing time and date. The site uses Google Tag Manager. Tool events include the tool name, processing mode and outcome, and exclude your file name, document content and password. Hosting and analytics services may process connection information such as your IP address and browser type.",
+      "The server records conversion statistics such as the tool, outcome, processing time and date. The site uses Google Tag Manager and samples page performance and conversion outcomes with Datadog. We disable session replay and automatic click recording. Tool events include the tool name, processing mode and outcome, and exclude your file name, document content and password. Hosting and analytics services may process connection information such as your IP address and browser type.",
     ],
     [
       "When you contact us",

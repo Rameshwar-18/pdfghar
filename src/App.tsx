@@ -26,6 +26,7 @@ const Admin = lazy(() => import("./pages/Admin"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 import { metadata } from "./seo";
+import { monitorPage } from "./lib/monitoring";
 import { guides } from "./guides";
 import { extraTools } from "./extraTools";
 const Guides = lazy(() => import("./pages/Guides"));
@@ -67,7 +68,10 @@ function Notifications() {
 }
 
 function RouteEffects() {
-  const { pathname, search } = useLocation();
+  const { pathname, search, hash } = useLocation();
+  useEffect(() => {
+    monitorPage(pathname, search, hash);
+  }, [pathname, search, hash]);
   useEffect(() => {
     const path = pathname.toLowerCase().replace(/\/+$/, "") || "/";
     const { title, description, url, robots, json, type } = metadata(path);

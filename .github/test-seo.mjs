@@ -34,6 +34,12 @@ for (const url of urls) {
   assert.ok(!html.includes("__SEO_") && !html.includes("noindex"), path);
   const schema = JSON.parse(html.match(/ld\+json">([^<]+)/)[1]);
   assert.equal(schema.url, url);
+  if (path === "/word-to-pdf") {
+    assert.match(html, /<title>Word to PDF Online – Free DOC &amp; DOCX Converter \| PDF Ghar<\/title>/);
+    assert.match(schema.description, /DOC or DOCX file up to 25 MB/);
+    assert.match(schema.description, /without signing up/);
+    assert.equal(html.match(/name="description" content="([^"]+)/)[1], schema.description);
+  }
   titles.add(html.match(/<title>([^<]+)/)[1]);
   descriptions.add(html.match(/name="description" content="([^"]+)/)[1]);
   if (schema["@type"] === "WebApplication") {
@@ -66,7 +72,7 @@ try {
   await page.route("**/*", (r) =>
     r.request().url().startsWith(baseURL) ? r.continue() : r.abort(),
   );
-  for (const path of ["/", "/pdf-to-word", "/blog/compress-pdf-200kb"]) {
+  for (const path of ["/", "/word-to-pdf", "/pdf-to-word", "/blog/compress-pdf-200kb"]) {
     const alias = (path === "/" ? "/index" : path) + ".html";
     await page.goto(alias + "?utm_source=test#content");
     await page.locator("html[data-ready]").waitFor();
@@ -88,6 +94,7 @@ try {
   });
   for (const path of [
     "/",
+    "/word-to-pdf",
     "/compress-pdf",
     "/resize-signature",
     "/blog/compress-pdf-200kb",

@@ -161,8 +161,8 @@ export const tools: Record<string, Tool> = {
   ),
   "word-to-pdf": tool(
     "Word to PDF",
-    "Convert DOC and DOCX to PDF Online",
-    "Turn Word files into PDFs for applications and printing. Upload a DOC or DOCX file and check the page layout before sharing.",
+    "Word to PDF Online – Free DOC & DOCX Converter",
+    "Convert Word to PDF online for free. Upload a DOC or DOCX file up to 25 MB and download your PDF without signing up. Files are deleted automatically.",
     "DOC, DOCX",
     false,
     {

@@ -139,4 +139,5 @@ try {
 }
 
 await import('./test-seo.mjs');
+await import('./test-monitoring.mjs');
 await import('./test-local-tools.mjs');
