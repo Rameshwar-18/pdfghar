@@ -2,6 +2,38 @@ export const guides: Record<
   string,
   { title: string; description: string; tools: string[]; sections: string[][] }
 > = {
+  "merge-pdfs-on-android": {
+    title: "How to merge PDF files on Android in the right order",
+    description:
+      "Combine PDFs on your phone without installing an app. Follow a five-page example, fix a mix-up using page numbers and check the download before you send it.",
+    tools: ["merge-pdf", "rotate-and-merge-pdf", "organize-pdf"],
+    sections: [
+      [
+        "Work out where each document should start",
+        "Suppose a college asks for one PDF containing a one-page application, a two-page marksheet and a two-page certificate, in that order. On your phone, jot down “1 application, 2 marksheet, 4 certificate” and a total of five pages. These starting positions help you spot a mix-up even if each document has its own printed page numbers.",
+      ],
+      [
+        "Add the PDFs one at a time",
+        "Save the three PDFs somewhere you can find them in your phone’s file picker. Open Merge PDF in your Android browser and tap Select PDF files. Pick the application first. Tap + Add more files to choose the marksheet, then repeat for the certificate. Adding one at a time lets you pick files from different folders and check the list after each choice.",
+      ],
+      [
+        "Check the list before merging",
+        "Read the filenames from top to bottom. If you added the wrong file last, tap the × beside it and add the correct one. For several files out of order, Rotate and Merge PDF has arrows to move whole documents. Leave upright files set to Original. A rotation applies to every page in that file.",
+      ],
+      [
+        "Save and inspect the result",
+        "Tap Merge PDFs. Look for merged.pdf in your browser’s downloads. Your phone may add a number to the filename if you have merged files before. Open the newest copy, count the pages and use the viewer’s page counter to visit pages 1, 2 and 4. Zoom in on the last page to check the certificate number and seal. Give the checked copy a distinctive name before choosing it on the college website.",
+      ],
+      [
+        "Fix a five-page PDF without starting over",
+        "If the certificate came before the marksheet, the marksheet is now on pages 4 and 5. Open the combined file in Organize PDF and enter 1,4,5,2,3 in New order. This keeps the application first and swaps the two pairs of pages. Use each page number exactly once. Save the corrected PDF and repeat the checks at pages 1, 2 and 4.",
+      ],
+      [
+        "If the browser runs out of memory",
+        "Merge PDF works in your browser and accepts 2 to 50 PDFs up to 50 MB each. A phone can run short of memory with several large scans even when each file fits. Keep the originals, close unused tabs and try smaller groups in the same order. Check the final file size against the upload limit because merging alone may leave it too large.",
+      ],
+    ],
+  },
   "reduce-resume-pdf-size": {
     title: "How to reduce resume PDF size and keep text searchable",
     description:
