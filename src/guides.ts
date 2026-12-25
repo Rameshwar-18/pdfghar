@@ -2,6 +2,42 @@ export const guides: Record<
   string,
   { title: string; description: string; tools: string[]; sections: string[][] }
 > = {
+  "scans-to-pdf": {
+    title: "How to turn scanned documents into one PDF on your phone",
+    description:
+      "Make one PDF from JPG scans or phone photos. Check a faint stamp, keep pages in order and fit a file limit without making small print unreadable.",
+    tools: ["jpg-to-pdf", "merge-pdf", "ocr-pdf"],
+    sections: [
+      [
+        "Check what your scanner saved",
+        "Open the file details on your phone. If your scanning app already saved one PDF with all the pages, skip straight to the checks below. For separate PDFs, use Merge PDF. For JPG or JPEG photos, use JPG to PDF. If you have a mix, convert just the photos first, then merge the PDFs in the required order.",
+      ],
+      [
+        "Take a test photo of the hardest page",
+        "Suppose your college wants a single PDF of an internship letter and a signed attendance sheet, up to 500 KB. Start with the sheet. Its faint stamp and handwritten dates are easier to lose than the large heading on the letter. Lay the sheet flat in even light, hold the camera parallel to it and tap the smallest writing to focus. Zoom in on the photo before you put the paper away.",
+      ],
+      [
+        "Keep the edges and remove the desk",
+        "Crop the background in your phone’s photo editor, leaving a narrow border around the paper. Check that the bottom of the signature and the full stamp are visible. If a shadow covers a date or the far edge looks much narrower than the near edge, retake the photo. Cropping cannot recover missing detail. Save upright copies as JPG or JPEG.",
+      ],
+      [
+        "Put the letter first even if you photographed it last",
+        "Open JPG to PDF and tap Select JPG files. Choose the letter, then tap + Add more files and choose the attendance sheet. Each image becomes one page. You can add up to 10 images per conversion, up to 50 MB each. For longer scans, make smaller batches and join them with Merge PDF.",
+      ],
+      [
+        "Try the original quality first",
+        "Leave Maximum KB for the PDF blank and tap Convert to PDF. Check the size of converted.pdf in your downloads. If it already fits the 500 KB limit, keep that copy. Otherwise, go back to the original photos and enter 500 in the size field. The limit applies to the whole PDF. A tight limit can blur small writing, so keep the originals until the upload is accepted.",
+      ],
+      [
+        "Check the file you will actually submit",
+        "Open the newest download. For this example, you should see two upright pages, the letter first and the attendance sheet second. Compare the dates and the faintest part of the stamp with the paper. If either is hard to read, retake that page in better light and rebuild the PDF. If the portal offers a preview, check it again there.",
+      ],
+      [
+        "If you need searchable text",
+        "A PDF made from photos contains images. Try searching for a distinctive printed word in your PDF viewer. If you need to copy printed English text, OCR PDF to Text creates a separate text file. Check the wording against the scan. If a portal specifically requires a searchable PDF, use a scanner that exports a PDF with a text layer and test the search again.",
+      ],
+    ],
+  },
   "merge-pdfs-on-android": {
     title: "How to merge PDF files on Android in the right order",
     description:
